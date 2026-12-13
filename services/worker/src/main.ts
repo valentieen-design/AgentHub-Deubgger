@@ -93,7 +93,6 @@ async function claim(): Promise<WorkItem | null> {
               JSON.stringify({errorCode:'LEASE_EXPIRED_MAX_ATTEMPTS',workItemId:expired.id})]
           );
         }
-      }
       } else if (expired.kind === 'sandbox_execute') {
         const dispatch = await client.query<{ execution_id: string; state: 'prepared' | 'dispatching' | 'unknown' | 'completed' | 'failed' }>(
           'SELECT execution_id,state FROM sandbox_execution_dispatches WHERE tenant_id=$1 AND work_item_id=$2 FOR UPDATE',
