@@ -7,7 +7,8 @@
 - Migration runner with advisory locking, checksums and transactional migration execution. Migrations have not yet been run against a provisioned database.
 - OIDC JWT verification using remote JWKS, issuer/audience/expiry checks and fail-closed configuration.
 - Tenant-scoped project list/create endpoints with membership and role checks.
-- Diagnostic-run create/list/detail/cancel API. Run creation and durable queue insertion share one database transaction; cancellation updates the run, cancels queued/leased work and records an audit event.
+- Tenant-scoped GitHub repository connection list/create endpoints. The API stores a GitHub App installation reference, never an installation token or private key.
+- Diagnostic-run create/list/detail/cancel API. Runs may be pinned to a project repository connection; the connection ID is included in the durable job payload. Run creation and durable queue insertion share one database transaction; cancellation updates the run, cancels queued/leased work and records an audit event.
 - PostgreSQL row-level security policies for tenant-owned records.
 - Typed run-event and diagnostic contracts.
 - Sixteen specialist role definitions; these are role definitions, not executing agents.
