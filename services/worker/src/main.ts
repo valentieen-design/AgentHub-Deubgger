@@ -258,6 +258,16 @@ async function executeDiagnostic(item: WorkItem): Promise<void> {
 
 async function executeSandbox(item: WorkItem): Promise<void> {
   const payload = item.payload;
+  const executionId = typeof payload.executionId === 'string' ? payload.executionId : '';
+  if (!executionId) throw new Error('SANDBOX_EXECUTION_ID_MISSING');
+  const dispatching = await pool.query<{ transitioned: boolean }>(
+    `SELECT public.transition_sandbox_dispatch(
+       $1::uuid, $2::uuid, ARRAY['prepared','dispatching','unknown']::text[],
+       'dispatching', $3::jsonb
+     ) AS transitioned`,
+    [executionId, item.tenant_id, JSON.stringify({ workItemId: item.id, workerId, attempt: item.attempts })],
+  );
+  if (!dispatching.rows[0]?.transitioned) throw new Error('SANDBOX_DISPATCH_STATE_CONFLICT');
   const requiredString = (key: string): string => {
     const value = payload[key];
     if (typeof value !== 'string' || value.length === 0) throw new Error('SANDBOX_PAYLOAD_' + key.toUpperCase() + '_MISSING');
@@ -341,6 +351,14 @@ async function executeSandbox(item: WorkItem): Promise<void> {
         digest, JSON.stringify({ eventId, executionId: attestation.executionId, operation: attestation.operation }),
         canonical, canonical, digest],
     );
+    const transitioned = await client.query<{ transitioned: boolean }>(
+      `SELECT public.transition_sandbox_dispatch(
+         $1::uuid, $2::uuid, ARRAY['dispatching']::text[],
+         'completed', $3::jsonb
+       ) AS transitioned`,
+      [attestation.executionId, item.tenant_id, JSON.stringify({ attestationDigest: digest, exitCode: attestation.exitCode })],
+    );
+    if (!transitioned.rows[0]?.transitioned) throw new Error('SANDBOX_DISPATCH_COMPLETION_CONFLICT');
     await appendEvent(client, item.tenant_id, item.run_id, 'sandbox.execution.completed', {
       executionId: attestation.executionId,
       outcome: attestation.exitCode === 0 ? 'passed' : 'failed',
@@ -392,6 +410,20 @@ async function retry(item: WorkItem, error: unknown): Promise<void> {
   try {
     await client.query('BEGIN');
     const code = error instanceof Error ? error.message.slice(0, 100) : 'WORKER_EXECUTION_ERROR';
+    if (item.kind === 'sandbox_execute' && typeof item.payload.executionId === 'string') {
+      const uncertain = code.includes('GRANT_CONSUMED');
+      await client.query(
+        `SELECT public.transition_sandbox_dispatch(
+           $1::uuid, $2::uuid, $3::text[], $4::text, $5::jsonb
+         )`,
+        [
+          item.payload.executionId, item.tenant_id,
+          uncertain ? ['dispatching','unknown'] : ['prepared','dispatching','unknown'],
+          uncertain ? 'unknown' : 'failed',
+          JSON.stringify({ errorCode: code, workItemId: item.id, attempt: item.attempts }),
+        ],
+      );
+    }
     const delay = Math.min(300, 2 ** Math.min(item.attempts, 8));
     const result = await client.query<{ status: string }>(
       `UPDATE work_items SET status = CASE WHEN attempts >= max_attempts THEN 'dead_letter' ELSE 'queued' END,
