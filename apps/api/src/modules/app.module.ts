@@ -10,10 +10,11 @@ import { GovernanceController } from './governance.controller';
 import { GovernanceApprovalsController } from './governance-approvals.controller';
 import { AgentsController } from './agents.controller';
 import { UsageController } from './usage.controller';
+import { BillingController } from './billing.controller';
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [HealthController, PlatformController, ProjectsController, DiagnosticRunsController, RepositoryConnectionsController, GovernanceController, GovernanceApprovalsController, AgentsController, UsageController],
+  controllers: [HealthController, PlatformController, ProjectsController, DiagnosticRunsController, RepositoryConnectionsController, GovernanceController, GovernanceApprovalsController, AgentsController, UsageController, BillingController],
   providers: [OidcAuthGuard],
 })
 export class AppModule {}
