@@ -46,7 +46,8 @@ export function scanForSecretPatterns(files: SecretScanSource[]) {
   )).values()];
   const evidence = {
     adapter: 'static-secret-pattern-scanner',
-    dimension: 'D4',
+    dimensionMappingVersion: 'agenthub-12d-v1',
+    dimension: 'D12',
     check: 'tracked_source_secret_patterns',
     outcome: uniqueFindings.length > 0 ? 'failed' : filesScanned > 0 ? 'passed' : 'not_applicable',
     filesScanned,
