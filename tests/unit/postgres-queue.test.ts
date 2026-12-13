@@ -46,6 +46,6 @@ test('retry returns lease_lost when token does not match', async () => {
 test('lease renewal requires the current unexpired lease token and caps duration', async () => {
   const db = clientReturning([], 1);
   assert.equal(await extendWorkItemLease(db, { id: 'job-1', leaseToken: 'token-1', leaseSeconds: 5000 }), true);
-  assert.match(db.calls[0].sql, /lease_expires_at > now\\(\\)/);
+  assert.ok(db.calls[0].sql.includes('lease_expires_at > now()'));
   assert.equal(db.calls[0].values[2], 900);
 });
