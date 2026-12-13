@@ -16,7 +16,7 @@ The repository currently contains:
 - D1–D4, D6–D8, and D10–D12 have experimental partial adapters. D5 runtime and D9 hardware/firmware remain unsupported. JSX accessibility is a separate cross-cutting heuristic, not D8 binary/ABI coverage. The canonical mapping follows the original AgentHub blueprint and ADR-0003.
 - Evidence payload digest verification, authenticated polling-backed SSE, and bounded evidence-only model specialist analysis.
 - Approval request/decision lifecycle and atomic approval consumption. Migration 0010 permits exact-intent replay only.
-- An approved sandbox API/queue/worker dispatch path, HTTPS remote client, bounded response reader, HMAC attestation verifier and runner contract.
+- An approved sandbox API/queue/worker dispatch path, HTTPS remote client, bounded response reader, HMAC attestation verifier, runner contract and Go gVisor daemon implementation.
 
 A green CI run proves only the paths exercised by CI. It does not prove a live identity provider, GitHub App, model provider, sandbox runner, external evidence store or production deployment.
 
@@ -24,9 +24,9 @@ A green CI run proves only the paths exercised by CI. It does not prove a live i
 
 ### 1. Remote sandbox service — blocked on a real isolation host
 
-The worker client is present; the runner daemon is not. No untrusted source has been executed by this platform. Do not add a local shell, Docker socket, shared-host process or privileged worker fallback.
+A Go gVisor `runsc` daemon implementation is present with private per-job tmpfs rootfs, namespaces, seccomp, quotas, persistent idempotency and signed attestations. It has not been deployed to a dedicated host or independently tested against a live kernel/runsc/rootfs. No untrusted source has been executed by this platform. Do not add a local shell, Docker socket, shared-host process or privileged worker fallback.
 
-The separate runner service must implement the contract in `workers/sandbox-runner/README.md` and must be independently security-tested. Minimum acceptance:
+The daemon must be provisioned and deployed according to `docs/operations/RUNNER-DEPLOYMENT-CHECKLIST.md`, then independently security-tested on the exact host/kernel/runsc/rootfs combination. Minimum acceptance:
 - Disposable Firecracker/KVM microVM or independently reviewed equivalent isolation boundary.
 - Immutable digest-pinned image, read-only root, unprivileged identity, no-new-privileges, dropped capabilities, seccomp and mandatory access control.
 - No host mounts, devices, credentials, host namespaces or runtime sockets.
@@ -52,7 +52,7 @@ Remaining before production:
 - Add crash-point integration tests against a real runner for failures before approval consumption, after consumption, before network dispatch, after runner acceptance, after runner completion and before local persistence.
 - Prevent duplicate evidence and duplicate lifecycle events through unique execution/event keys.
 
-The database-backed ledger does not replace the separate hardened microVM runner or its independent security acceptance.
+The database-backed ledger does not replace deployment and independent security acceptance of the gVisor runner daemon.
 
 ### 3. Approved repository mutation and patch execution
 
