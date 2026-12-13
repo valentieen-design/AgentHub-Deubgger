@@ -78,4 +78,3 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.consume_governance_approval(uuid, uuid, text, text, uuid, text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.consume_governance_approval(uuid, uuid, text, text, uuid, text, text) TO agenthub_worker;
