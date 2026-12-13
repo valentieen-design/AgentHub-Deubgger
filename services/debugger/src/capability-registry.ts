@@ -51,6 +51,15 @@ const IMPLEMENTED: Partial<Record<DiagnosticDimension, {
       'Promise-returning API names are heuristic and findings require human review.'
     ]
   },
+  D7_MEMORY_RESOURCES: {
+    id: 'static-resource-lifecycle-audit',
+    requiredTools: ['typescript-ast', 'bounded-source-retrieval'],
+    evidenceTypes: ['timer_cleanup_pattern', 'listener_cleanup_pattern', 'worker_lifecycle_pattern', 'stream_cleanup_pattern'],
+    limitations: [
+      'Experimental same-file resource lifecycle counting only; no heap profiling, sanitizer, CPU/GPU or I/O telemetry.',
+      'Cleanup in another module or framework lifecycle may not be recognised; findings require human review.'
+    ]
+  },
   D10_CRYPTOGRAPHY: {
     id: 'static-cryptography-pattern-audit',
     requiredTools: ['bounded-source-retrieval', 'cryptographic-pattern-rules'],
