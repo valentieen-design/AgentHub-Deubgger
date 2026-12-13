@@ -13,7 +13,7 @@ import {
 import { OidcAuthGuard } from '../auth/oidc-auth.guard';
 import { AuthenticatedRequest } from '../auth/auth.types';
 import { DatabaseService } from '../database/database.service';
-import { enqueueDiagnosticRun } from '../../../../services/orchestrator/src/postgres-queue';
+import { enqueueDiagnosticRun } from '../work-queue/postgres-queue';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
