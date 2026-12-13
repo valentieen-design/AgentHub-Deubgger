@@ -88,14 +88,16 @@ export async function inspectGitHubRepository(input: {
     .map((entry) => ({ path: entry.path, size: entry.size ?? 0, sha: entry.sha }))
     .slice(0, 20_000);
   const sourceCandidates = files.filter((file) =>
-    (/\.(ts|tsx|js|jsx)$/i.test(file.path)
+    (
+      /\.(ts|tsx|js|jsx)$/i.test(file.path)
       || /(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock)$/i.test(file.path)
       || /^\.github\/workflows\/[^/]+\.ya?ml$/i.test(file.path)
       || /(^|\/)Dockerfile(?:\.[^/]*)?$/i.test(file.path)
       || /\.(tf|tfvars)$/i.test(file.path)
       || /(^|\/)(?:docker-compose|compose)\.ya?ml$/i.test(file.path)
-      || /(^|\/)(?:k8s|kubernetes|helm|terraform|infra|deploy|manifests)\/.*\.ya?ml$/i.test(file.path))
-      && file.size > 0 && file.size <= 512 * 1024.slice(0, 100);
+      || /(^|\/)(?:k8s|kubernetes|helm|terraform|infra|deploy|manifests)\/.*\.ya?ml$/i.test(file.path)
+    ) && file.size > 0 && file.size <= 512 * 1024
+  ).slice(0, 100);
   const sourceFiles: GitHubRepositorySnapshot['sourceFiles'] = [];
   let downloadedBytes = 0;
   for (const file of sourceCandidates) {
