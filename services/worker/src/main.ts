@@ -7,6 +7,7 @@ import { createRepositoryInventory } from './repository-diagnostic.js';
 import { inspectTypeScriptSyntax } from './typescript-syntax.js';
 import { inspectDependencyManifests } from './dependency-manifest.js';
 import { scanForSecretPatterns } from './secret-scan.js';
+import { inspectDependencyReproducibility } from './dependency-reproducibility.js';
 import { createConfiguredModelGateway } from '@agenthub/agent-runtime/model-gateway';
 import { superviseDiagnosticEvidence } from './agent-supervision.js';
 
@@ -145,6 +146,7 @@ async function executeDiagnostic(item: WorkItem): Promise<void> {
     });
     evidenceItems.push(inspectDependencyManifests(snapshot.sourceFiles));
     evidenceItems.push(scanForSecretPatterns(snapshot.sourceFiles));
+    evidenceItems.push(inspectDependencyReproducibility(snapshot.sourceFiles));
   } else {
     evidenceItems.push(inspectRevisionReference({
       runId: item.run_id,
