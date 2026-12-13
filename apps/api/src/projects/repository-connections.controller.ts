@@ -10,7 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const INSTALLATION_REF = /^github-app-installation:\/\/[0-9]{1,20}$/;
 
-@Controller('/v1/projects/:projectId/repositories')
+@Controller('projects/:projectId/repositories')
 @UseGuards(OidcAuthGuard)
 export class RepositoryConnectionsController {
   constructor(private readonly database: DatabaseService) {}
