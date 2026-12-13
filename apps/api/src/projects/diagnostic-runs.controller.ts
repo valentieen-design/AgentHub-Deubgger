@@ -202,6 +202,119 @@ export class DiagnosticRunsController {
 
 
 
+  @Post(':runId/repository-patches')
+  async createRepositoryPatch(
+    @Req() request: AuthenticatedRequest,
+    @Param('projectId') projectId: string,
+    @Param('runId') runId: string,
+    @Body() body: unknown,
+  ) {
+    const principal = this.principal(request);
+    this.assertUuid(projectId, 'INVALID_PROJECT_ID');
+    this.assertUuid(runId, 'INVALID_RUN_ID');
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('INVALID_REPOSITORY_PATCH_BODY');
+    const input = body as Record<string, unknown>;
+    if (typeof input.approvalId !== 'string' || !UUID.test(input.approvalId)
+      || typeof input.repositoryConnectionId !== 'string' || !UUID.test(input.repositoryConnectionId)) {
+      throw new BadRequestException('INVALID_REPOSITORY_PATCH_BINDING');
+    }
+    if (!Array.isArray(input.files) || input.files.length < 1 || input.files.length > 20) {
+      throw new BadRequestException('PATCH_FILE_COUNT_OUT_OF_RANGE');
+    }
+    const files: Array<{ path: string; content: string }> = [];
+    const seen = new Set<string>();
+    let totalBytes = 0;
+    for (const candidate of input.files) {
+      if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) throw new BadRequestException('PATCH_FILE_INVALID');
+      const file = candidate as Record<string, unknown>;
+      if (typeof file.path !== 'string' || typeof file.content !== 'string') throw new BadRequestException('PATCH_FILE_INVALID');
+      const path = file.path, content = file.content;
+      if (path.length < 1 || path.length > 240 || content.length > 128 * 1024
+        || path.startsWith('/') || path.includes('\\\\') || path.includes(':')
+        || path.split('/').some(part => !part || part === '.' || part === '..')
+        || /(^|\\/)\\.git(\\/|$)/i.test(path)
+        || /(^|\\/)\\.env(?:\\.|$)/i.test(path)
+        || /(^|\\/)(?:secrets?|credentials?)(\\/|$)/i.test(path)
+        || /(^|\\/)node_modules(\\/|$)/i.test(path)
+        || !/\\.(?:ts|tsx|js|jsx|json|md|ya?ml|css|scss|html|sql|sh|toml|xml)$/i.test(path)
+        || content.includes('\\0')) throw new BadRequestException('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
+      if (seen.has(path)) throw new BadRequestException('PATCH_DUPLICATE_FILE_PATH');
+      seen.add(path);
+      totalBytes += Buffer.byteLength(content, 'utf8');
+      files.push({ path, content });
+    }
+    if (totalBytes > 512 * 1024) throw new BadRequestException('PATCH_TOTAL_SIZE_EXCEEDED');
+    files.sort((a,b) => a.path.localeCompare(b.path));
+    return this.database.withTenant(principal, async (client, membership) => {
+      if (!['owner','admin','engineer'].includes(membership.role)) throw new ForbiddenException('REPOSITORY_PATCH_FORBIDDEN');
+      const runResult = await client.query(
+        `SELECT id, source_revision, status FROM diagnostic_runs
+         WHERE tenant_id=$1 AND project_id=$2 AND id=$3 FOR UPDATE`,
+        [principal.tenantId, projectId, runId]
+      );
+      const run = runResult.rows[0];
+      if (!run) throw new NotFoundException('DIAGNOSTIC_RUN_NOT_FOUND');
+      if (run.status !== 'succeeded' || typeof run.source_revision !== 'string'
+        || !/^[a-f0-9]{40}$/i.test(run.source_revision)) throw new ConflictException('PATCH_REQUIRES_SUCCESSFUL_PINNED_DIAGNOSTIC_RUN');
+      const connectionResult = await client.query(
+        `SELECT id, external_repo_id, credential_reference FROM repository_connections
+         WHERE tenant_id=$1 AND project_id=$2 AND id=$3`,
+        [principal.tenantId, projectId, input.repositoryConnectionId]
+      );
+      const connection = connectionResult.rows[0];
+      if (!connection) throw new NotFoundException('REPOSITORY_CONNECTION_NOT_FOUND');
+      const installationId = /^github-app-installation:\/\/(\\d{1,20})$/.exec(connection.credential_reference)?.[1];
+      if (!installationId || !/^\\d{1,20}$/.test(connection.external_repo_id)) throw new ConflictException('GITHUB_APP_INSTALLATION_REQUIRED');
+      const canonical = JSON.stringify({
+        tenantId: principal.tenantId, approvalId: input.approvalId, repositoryConnectionId: input.repositoryConnectionId,
+        baseCommitSha: run.source_revision, files
+      });
+      const patchDigest = createHash('sha256').update(canonical).digest('hex');
+      const resourceId = `run:${runId}:repo:${connection.external_repo_id}:base:${run.source_revision}:patch:${patchDigest}`;
+      const approval = await client.query(
+        `SELECT id FROM governance_approvals
+         WHERE tenant_id=$1 AND id=$2 AND action='repository_write'
+           AND resource_id=$3 AND status='approved' AND expires_at>now() AND consumed_at IS NULL
+         FOR UPDATE`,
+        [principal.tenantId, input.approvalId, resourceId]
+      );
+      if (!approval.rowCount) throw new ConflictException('VALID_REPOSITORY_WRITE_APPROVAL_REQUIRED');
+      const executionId = randomUUID();
+      const payload = {
+        executionId, approvalId: input.approvalId, repositoryConnectionId: input.repositoryConnectionId,
+        repositoryId: connection.external_repo_id, installationId, resourceId,
+        baseCommitSha: run.source_revision, patchDigest, files
+      };
+      const queued = await client.query(
+        `INSERT INTO work_items(tenant_id,run_id,kind,status,payload)
+         VALUES($1,$2,'repository_patch','queued',$3::jsonb)
+         ON CONFLICT(tenant_id,run_id,kind) DO NOTHING RETURNING id`,
+        [principal.tenantId, runId, JSON.stringify(payload)]
+      );
+      if (!queued.rowCount) throw new ConflictException('REPOSITORY_PATCH_ALREADY_QUEUED_FOR_RUN');
+      const branchName = `agenthub/${executionId}`;
+      await client.query(
+        `INSERT INTO repository_patch_executions
+          (execution_id,tenant_id,run_id,work_item_id,repository_connection_id,approval_id,resource_id,
+           repository_id,installation_id,base_commit_sha,branch_name,patch_digest,immutable_intent)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb)`,
+        [executionId,principal.tenantId,runId,queued.rows[0].id,input.repositoryConnectionId,input.approvalId,
+          resourceId,connection.external_repo_id,installationId,run.source_revision,branchName,patchDigest,JSON.stringify(payload)]
+      );
+      await client.query(
+        `INSERT INTO repository_patch_execution_events(execution_id,tenant_id,from_state,to_state,metadata)
+         VALUES($1,$2,NULL,'prepared',$3::jsonb)`,
+        [executionId,principal.tenantId,JSON.stringify({ workItemId: queued.rows[0].id, patchDigest, fileCount: files.length })]
+      );
+      await client.query(
+        `INSERT INTO audit_events(tenant_id,actor_id,action,resource_type,resource_id,decision,details)
+         VALUES($1,$2,'repository.patch.requested','diagnostic_run',$3,'queued',$4::jsonb)`,
+        [principal.tenantId,membership.userId,runId,JSON.stringify({ executionId,approvalId:input.approvalId,patchDigest,fileCount:files.length })]
+      );
+      return { patch: { executionId, workItemId: queued.rows[0].id, branchName, patchDigest, state: 'queued' } };
+    });
+  }
+
   @Get('queue')
   async queueSummary(
     @Req() request: AuthenticatedRequest,
