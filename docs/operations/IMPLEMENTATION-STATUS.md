@@ -16,7 +16,7 @@
 - Workflow run state machine.
 - PostgreSQL-backed durable work queue with tenant-scoped jobs, atomic `FOR UPDATE SKIP LOCKED` claims, bounded leases, lease renewal, lease-token completion, retry scheduling, cancellation and dead-letter handling. Diagnostic run creation enqueues its work item in the same database transaction.
 - Dedicated worker process with a separate database principal, atomic job claims, lease-token guarded completion, retry/dead-letter handling, graceful shutdown and durable diagnostic run events.
-- First deterministic D1 adapter validates source-revision syntax and records a SHA-256 evidence digest.
+- Non-repository fallback D1 adapter validates source-revision reference syntax and records a SHA-256 evidence digest.
 - GitHub App execution-plane integration: worker signs short-lived App JWTs, exchanges them for installation access tokens, retrieves the connected repository and pinned commit, and inventories the recursive Git tree.
 - Bounded TypeScript/JavaScript and root package.json retrieval (up to 100 files, 512 KiB per file, 5 MiB total); no repository code or package scripts are executed.
 - D1 repository inventory evidence, D2 syntax-parser findings and D3 package dependency-count/lifecycle-script inspection, with explicit coverage limitations and SHA-256 evidence digests. D3 does not perform CVE, licence or package provenance checks. GitHub credentials remain worker-only.
