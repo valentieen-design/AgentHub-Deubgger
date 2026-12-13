@@ -41,7 +41,18 @@ Do not configure runner credentials or enable execution until the independent ru
 
 ### 2. Dispatch reconciliation and outbox
 
-The PostgreSQL work queue is durable and enqueue is transactional with its originating database state. That is not yet a complete remote-side-effect reconciliation protocol.
+**Repository implementation now present:** migration 0011 adds a tenant-isolated immutable sandbox dispatch ledger, append-only transition history, and a constrained SQL transition function. The API creates the dispatch intent and queue item in the same tenant transaction. The worker records dispatch attempts, preserves `unknown` after errors that occur after approval consumption, and records a terminal completion only in the same transaction as the attestation evidence. An authenticated tenant-scoped API read exposes current state and transition history. PostgreSQL CI tests exercise prepared → dispatching → unknown → dispatching → completed, reject duplicate terminal completion, reject immutable-intent mutation, and verify tenant isolation.
+
+Retries retain the original execution UUID and request payload. The worker's approval-consumption function permits only exact-intent replay, and the runner contract requires the remote service to deduplicate that UUID and reject changed request digests. This is a local durable reconciliation ledger plus same-ID idempotent redispatch; it is **not** a live runner status-query implementation or proof of remote completion after an unavailable runner.
+
+Remaining before production:
+- Implement a runner status-query endpoint and reconciliation loop for `unknown` dispatches, using the same execution UUID and immutable request digest.
+- Persist and verify a durable runner receipt before accepting completion. The current worker accepts the signed attestation returned by the execution POST.
+- Reconcile stale `dispatching` and `unknown` records with bounded backoff, leases and operator-visible terminal states.
+- Add crash-point integration tests against a real runner for failures before approval consumption, after consumption, before network dispatch, after runner acceptance, after runner completion and before local persistence.
+- Prevent duplicate evidence and duplicate lifecycle events through unique execution/event keys.
+
+The database-backed ledger does not replace the separate hardened microVM runner or its independent security acceptance.
 
 Implement a dedicated execution-dispatch record/state machine before production use:
 - Persist immutable execution UUID, tenant, approval, source bundle digest, image digest, operation, limits and canonical request digest before dispatch.
