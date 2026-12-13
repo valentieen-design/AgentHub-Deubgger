@@ -55,5 +55,17 @@ Do not expose planned capabilities as available product features until implement
 - Added a production deployment runbook with identity, secrets, migration, tenant-isolation, lifecycle, reliability, security and observability acceptance gates.
 - Connected Render workspace discovery confirmed the target workspace currently has no services, databases or approved Blueprints.
 - Initial Blueprint planning returned `need_payment_info` for the three compute services and PostgreSQL. No infrastructure resources were created and no deploy was triggered.
-- The latest branch commit is `88c1591b9760ff94f4f09e24ff7263abcf93e8da`. CI run #370 is in progress; do not infer success until it reaches a successful terminal state.
+- The earlier deployment milestone commit `88c1591b9760ff94f4f09e24ff7263abcf93e8da` is superseded by the current implementation branch; see the verified diagnostic milestone below.
 - Production remains blocked on Render billing, owner-configured OIDC/GitHub/model credentials, worker-role provisioning, live acceptance tests and the outstanding sandbox, approval-consumption, D4–D12, APEX, MAML, evidence-signing/storage, load/security and DR work.
+
+
+## Repository implementation milestone (2026-12-13)
+- D4 static secret-pattern diagnostics are integrated into the GitHub worker. Findings record path, line, rule and a short SHA-256 fingerprint; raw matched values are not persisted. CI run #377 passed on commit `b8b7fd88467a1b59e5966be69be1d7a4449e25e2`.
+- D5 dependency reproducibility checks inspect bounded package manifests and npm/pnpm/yarn lockfile formats, manager pins, missing/multiple lockfiles and malformed lockfile headers.
+- D6 pipeline/container checks inspect GitHub Actions permissions, pull_request_target use, action SHA pinning, checkout credential persistence, Dockerfile runtime user and unsafe build patterns.
+- D7 runtime source checks inspect dangerous dynamic execution, TLS verification disablement, wildcard CORS and unsafe HTML sinks.
+- D8 TSX/JSX AST checks inspect image alt attributes, form-control accessible names, empty interactive elements and non-native click targets.
+- The GitHub adapter now retrieves bounded package lockfiles, workflow YAML and Dockerfiles from the pinned commit for these checks. It still does not execute repository code.
+- D5–D8 worker integrations and tests passed CI run #? on commit `d8ebf256ba0059f4464ee1383874d02033741eb1`: typecheck, unit tests and production build all succeeded. See [CI run](https://github.com/valentieen-design/AgentHub-Deubgger/actions/runs/49062270102).
+- Added migration `0007_evidence_integrity.sql` and worker/API support for retaining the exact serialized evidence payload plus a SHA-256 digest. The evidence detail endpoint recalculates the digest and reports whether it matches. This detects payload corruption relative to the stored digest; it is not a digital signature or protection against a privileged database attacker.
+- D9–D12, sandbox execution, approval-grant consumption, APEX modality runners, MAML, external object storage, cryptographic signing, streaming, live infrastructure and full end-to-end/security/load/DR acceptance remain outstanding.
