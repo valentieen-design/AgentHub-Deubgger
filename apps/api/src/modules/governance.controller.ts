@@ -46,6 +46,31 @@ export class GovernanceController {
     });
   }
 
+  @Get('evidence')
+  async evidence(@Req() request: AuthenticatedRequest, @Query('limit') rawLimit?: string) {
+    const principal = this.principal(request);
+    const limit = rawLimit === undefined ? 50 : Number(rawLimit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new BadRequestException('EVIDENCE_LIMIT_MUST_BE_1_TO_100');
+    }
+    return this.database.withTenant(principal, async (client) => {
+      const result = await client.query(
+        `SELECT e.id, e.run_id, e.kind, e.sha256, e.metadata, e.created_at,
+                p.id AS project_id, p.name AS project_name,
+                dr.source_revision, dr.status AS run_status
+         FROM evidence_objects e
+         JOIN diagnostic_runs dr
+           ON dr.tenant_id = e.tenant_id AND dr.id = e.run_id
+         JOIN projects p
+           ON p.tenant_id = dr.tenant_id AND p.id = dr.project_id
+         WHERE e.tenant_id = $1
+         ORDER BY e.created_at DESC, e.id DESC LIMIT $2`,
+        [principal.tenantId, limit],
+      );
+      return { evidence: result.rows };
+    });
+  }
+
   @Get('operations/runs')
   async runs(@Req() request: AuthenticatedRequest, @Query('limit') rawLimit?: string) {
     const principal = this.principal(request);
