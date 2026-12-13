@@ -23,7 +23,7 @@ The Blueprint uses `sync: false` for secrets. Enter those values through Render'
 
 ## Migration and startup
 
-The API service has a pre-deploy migration command. Review the migration plan and take a database backup before the first production migration. Verify the migration ledger and checksums after deploy. Migration 0007 adds exact serialized evidence payloads and SHA-256 digests; migration 0008 adds single-use approval consumption. Apply both migrations before deploying the matching worker/API builds. Then run the worker-role bootstrap so it can execute the narrowly scoped approval-consumption function. The worker must not start until its restricted role has been provisioned and tested.
+The API service has a pre-deploy migration command. Review the migration plan and take a database backup before the first production migration. Verify the migration ledger and checksums after deploy. Migration 0007 adds exact serialized evidence payloads and SHA-256 digests; migration 0008 adds single-use approval consumption. Apply both migrations before deploying the matching worker/API builds. Migration 0008 must be exercised against a disposable PostgreSQL database to verify the function, permissions, concurrent single-use behavior and audit insert before production rollout. Then run the worker-role bootstrap so it can execute the narrowly scoped approval-consumption function. The worker must not start until its restricted role has been provisioned and tested.
 
 ## Acceptance gates
 
