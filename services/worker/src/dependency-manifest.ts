@@ -62,7 +62,8 @@ export function inspectDependencyManifests(files: ManifestSource[]) {
   const malformed = findings.some((finding) => finding.code.startsWith('INVALID_'));
   const evidence = {
     adapter: 'node-dependency-manifest',
-    dimension: 'D3',
+    dimensionMappingVersion: 'agenthub-12d-v1',
+    dimension: 'D12',
     check: 'package_manifest_inventory',
     outcome: manifests.length === 0 ? 'not_applicable' : malformed ? 'failed' : 'passed',
     manifestsAnalysed: packages.length,
