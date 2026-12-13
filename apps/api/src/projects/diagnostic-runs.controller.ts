@@ -142,7 +142,7 @@ export class DiagnosticRunsController {
       if (!run) throw new NotFoundException('DIAGNOSTIC_RUN_NOT_FOUND');
       if (run.status !== 'succeeded') throw new ConflictException('SANDBOX_EXECUTION_REQUIRES_SUCCESSFUL_DIAGNOSTIC_RUN');
 
-      const resourceId = 'run:' + runId;
+      const resourceId = 'run:' + runId + ':bundle:' + input.sourceBundleSha256 + ':operation:' + input.operation;
       const approval = await client.query(
         `SELECT id FROM governance_approvals
          WHERE tenant_id = $1 AND id = $2 AND action = 'sandbox_execute'
