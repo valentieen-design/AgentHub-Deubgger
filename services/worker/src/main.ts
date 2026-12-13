@@ -549,6 +549,15 @@ async function retry(item: WorkItem, error: unknown): Promise<void> {
         [item.tenant_id, item.run_id]
       );
     }
+    if (result.rows[0]?.status === 'dead_letter' && item.kind === 'repository_patch'
+      && typeof item.payload.executionId === 'string') {
+      await client.query(
+        `SELECT public.transition_repository_patch_execution(
+          $1::uuid,$2::uuid,ARRAY['prepared','applying']::text[],'failed',$3::jsonb
+        )`,
+        [item.payload.executionId,item.tenant_id,JSON.stringify({ errorCode:code, workItemId:item.id, attempt:item.attempts })]
+      );
+    }
     if (result.rows[0]?.status === 'dead_letter') {
       await appendEvent(client, item.tenant_id, item.run_id, 'worker.dead_letter', {
         workItemId: item.id, errorCode: code, reason: 'MAX_ATTEMPTS_EXCEEDED'
