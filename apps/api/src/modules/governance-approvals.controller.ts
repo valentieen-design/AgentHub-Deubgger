@@ -28,7 +28,9 @@ export class GovernanceApprovalsController {
     const principal = this.principal(request);
     return this.database.withTenant(principal, async (client) => {
       const result = await client.query(
-        `SELECT a.id, a.action, a.resource_id, a.reason, a.status, a.expires_at,
+        `SELECT a.id, a.action, a.resource_id, a.reason,
+                CASE WHEN a.status = 'pending' AND a.expires_at <= now() THEN 'expired' ELSE a.status END AS status,
+                a.expires_at,
                 a.created_at, a.decided_at,
                 requester.email AS requester_email, decider.email AS decider_email
          FROM governance_approvals a
