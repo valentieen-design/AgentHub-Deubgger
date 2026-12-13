@@ -48,6 +48,7 @@ export function inspectTypeScriptSyntax(files: SourceTextFile[]) {
     : findings.length === 0 ? 'passed' : 'failed';
   const evidence = {
     adapter: 'typescript-parser',
+    dimensionMappingVersion: 'agenthub-12d-v1',
     dimension: 'D2',
     check: 'typescript_javascript_syntax',
     outcome,
