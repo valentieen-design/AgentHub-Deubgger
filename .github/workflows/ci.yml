@@ -51,3 +51,21 @@ jobs:
       - name: Verify approval consumption against PostgreSQL
         run: pnpm --filter @agenthub/api exec node scripts/test-approval-consumption.mjs
       - run: pnpm build
+
+  runner-infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive infra/hetzner
+      - name: Initialize provider without a backend
+        run: terraform -chdir=infra/hetzner init -backend=false -input=false
+      - name: Validate Hetzner infrastructure schema
+        run: terraform -chdir=infra/hetzner validate
+      - name: Check runner host scripts
+        run: |
+          bash -n workers/sandbox-runner/scripts/install-gvisor.sh
+          bash -n workers/sandbox-runner/scripts/runner-host-preflight.sh
