@@ -4,7 +4,7 @@
 
 The worker is a separate execution-plane process. It polls the PostgreSQL work queue, claims one job at a time with `FOR UPDATE SKIP LOCKED`, changes the run to `running`, emits durable lifecycle events, executes a registered deterministic adapter, stores a digest-backed evidence record, and completes the job only while its lease token remains valid.
 
-The initial adapter is deliberately narrow: D1 source/revision metadata validation. The API can now register a GitHub repository against a project and pin a diagnostic run to that connection; repository fetching is the next adapter milestone. It checks reference syntax. It does **not** clone a repository, inspect source files, compile code, run tests, or establish that the referenced revision exists. The emitted evidence records these limitations. Do not describe this adapter as full source debugging.
+The initial adapter supports D1 source/revision validation and, when a project run is pinned to a GitHub repository, retrieves the pinned commit and recursive Git tree using a GitHub App installation token. It records a repository inventory and SHA-256 evidence digest. The current inventory adapter does not yet download or analyse file contents. It checks reference syntax. It does **not** clone a repository, inspect source files, compile code, run tests, or establish that the referenced revision exists. The emitted evidence records these limitations. Do not describe this adapter as full source debugging.
 
 ## Database identity
 
@@ -26,7 +26,7 @@ The worker role must receive no grants on users, memberships, projects, reposito
 
 ## Configuration
 
-Set `WORKER_DATABASE_URL` to the dedicated worker connection string. Configure GitHub App ID/private-key material through the worker's secret provider before enabling repository fetch; the current worker does not yet consume repository installation references. Optional settings:
+Set `WORKER_DATABASE_URL` to the dedicated worker connection string. Configure `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY` in the worker's secret manager; never set these in the console or API. Configure GitHub App ID/private-key material through the worker's secret provider before enabling repository fetch; the worker exchanges its short-lived App JWT for a repository installation token and reads repository metadata and the pinned commit tree. The current adapter does not download file blobs. Optional settings:
 
 - `WORKER_ID`: stable worker identity; defaults to host, process and random suffix.
 - `WORKER_POLL_INTERVAL_MS`: idle polling interval; defaults to 1000.
