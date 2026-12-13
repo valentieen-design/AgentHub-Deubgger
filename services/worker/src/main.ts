@@ -6,6 +6,8 @@ import { inspectGitHubRepository } from './github-app.js';
 import { createRepositoryInventory } from './repository-diagnostic.js';
 import { inspectTypeScriptSyntax } from './typescript-syntax.js';
 import { inspectDependencyManifests } from './dependency-manifest.js';
+import { createConfiguredModelGateway } from '@agenthub/agent-runtime/model-gateway';
+import { superviseDiagnosticEvidence } from './agent-supervision.js';
 
 interface WorkItem {
   id: string;
@@ -27,6 +29,7 @@ const pool = new Pool({
   statement_timeout: 15_000,
   application_name: 'agenthub-diagnostic-worker'
 });
+const modelGateway = createConfiguredModelGateway();
 const workerId = process.env.WORKER_ID ?? `${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`;
 const pollMs = Math.max(250, Number(process.env.WORKER_POLL_INTERVAL_MS ?? 1000));
 const leaseSeconds = Math.max(30, Math.min(Number(process.env.WORKER_LEASE_SECONDS ?? 120), 900));
@@ -146,6 +149,23 @@ async function executeDiagnostic(item: WorkItem): Promise<void> {
       sourceRevision: revision,
       attempt: item.attempts
     }));
+  }
+
+  let supervision: Awaited<ReturnType<typeof superviseDiagnosticEvidence>> | null = null;
+  let supervisionError: string | null = null;
+  if (modelGateway) {
+    try {
+      supervision = await superviseDiagnosticEvidence({
+        runId: item.run_id,
+        sourceRevision: revision,
+        evidence: evidenceItems.map(({ adapter, dimension, check, outcome, sha256, limitations }) => ({
+          adapter, dimension, check, outcome, sha256, limitations
+        })),
+        gateway: modelGateway
+      });
+    } catch (error) {
+      supervisionError = error instanceof Error ? error.message.slice(0, 100) : 'SUPERVISION_FAILED';
+    }
   }
 
   const outcome = evidenceItems.some((evidence) => evidence.outcome === 'failed') ? 'failed' : 'succeeded';
