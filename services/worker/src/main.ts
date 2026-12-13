@@ -21,7 +21,7 @@ import { inspectTemporalPatterns } from './temporal-audit.js';
 import { inspectAccessibilitySemantics } from './accessibility-audit.js';
 import { createConfiguredModelGateway } from '@agenthub/agent-runtime/model-gateway';
 import { superviseDiagnosticEvidence } from './agent-supervision.js';
-import { executeApprovedSandbox, type SandboxExecutorConfig, type SandboxExecutionRequest } from './sandbox-executor.js';
+import { executeApprovedSandbox, reconcileSandboxExecution, type SandboxExecutorConfig, type SandboxExecutionRequest } from './sandbox-executor.js';
 import { expiredSandboxDispatchTransition } from './recovery-policy.js';
 
 interface WorkItem {
@@ -681,9 +681,157 @@ async function sleep(ms: number) {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+
+function sandboxExecutorConfig(): SandboxExecutorConfig {
+  const numberSetting = (name: string, fallback: number): number => {
+    const raw = process.env[name];
+    return raw === undefined ? fallback : Number(raw);
+  };
+  return {
+    endpoint: process.env.AGENTHUB_SANDBOX_URL ?? '',
+    bearerToken: process.env.AGENTHUB_SANDBOX_TOKEN ?? '',
+    attestationKey: process.env.AGENTHUB_SANDBOX_ATTESTATION_KEY ?? '',
+    imageDigest: process.env.AGENTHUB_SANDBOX_IMAGE_DIGEST ?? '',
+    artifactHosts: (process.env.AGENTHUB_SANDBOX_ARTIFACT_HOSTS ?? '')
+      .split(',').map((host) => host.trim().toLowerCase()).filter(Boolean),
+    limits: {
+      cpuMillis: numberSetting('AGENTHUB_SANDBOX_CPU_MILLIS', 1000),
+      memoryMiB: numberSetting('AGENTHUB_SANDBOX_MEMORY_MIB', 1024),
+      pids: numberSetting('AGENTHUB_SANDBOX_PIDS', 64),
+      timeoutSeconds: numberSetting('AGENTHUB_SANDBOX_TIMEOUT_SECONDS', 300),
+      diskMiB: numberSetting('AGENTHUB_SANDBOX_DISK_MIB', 1024),
+    },
+  };
+}
+
+/**
+ * Reconcile remote runner state independently of queue leases. This is GET-only:
+ * it never redispatches an execution whose outcome is uncertain.
+ */
+async function reconcileSandboxDispatches(): Promise<void> {
+  const config = sandboxExecutorConfig();
+  if (!config.endpoint || !config.bearerToken || !config.attestationKey || !config.imageDigest || !config.artifactHosts.length) return;
+  const due = await pool.query<{
+    execution_id: string; tenant_id: string; run_id: string; work_item_id: string;
+    payload: Record<string, unknown>; source_revision: string;
+  }>(
+    `SELECT d.execution_id, d.tenant_id, d.run_id, d.work_item_id,
+            w.payload, dr.source_revision
+     FROM sandbox_execution_dispatches d
+     JOIN work_items w ON w.id=d.work_item_id AND w.tenant_id=d.tenant_id
+     JOIN diagnostic_runs dr ON dr.id=d.run_id AND dr.tenant_id=d.tenant_id
+     WHERE d.state IN ('dispatching','unknown')
+       AND (d.last_reconciled_at IS NULL OR d.last_reconciled_at < now() - interval '15 seconds')
+     ORDER BY d.last_transition_at ASC
+     LIMIT 20`
+  );
+  for (const row of due.rows) {
+    const payload = row.payload;
+    const required = (key: string): string => {
+      const value = payload[key];
+      if (typeof value !== 'string' || !value) throw new Error('SANDBOX_RECONCILIATION_PAYLOAD_INVALID');
+      return value;
+    };
+    try {
+      const request: SandboxExecutionRequest = {
+        tenantId: row.tenant_id,
+        approvalId: required('approvalId'),
+        resourceId: required('resourceId'),
+        executionId: row.execution_id,
+        workerId: 'agenthub-reconciler',
+        sourceRevision: row.source_revision,
+        sourceBundleUrl: required('sourceBundleUrl'),
+        sourceBundleSha256: required('sourceBundleSha256'),
+        imageDigest: config.imageDigest,
+        operation: required('operation') as SandboxExecutionRequest['operation'],
+      };
+      const remote = await reconcileSandboxExecution(request, config);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        if (remote.state === 'completed') {
+          const canonical = JSON.stringify(remote.attestation);
+          const digest = createHash('sha256').update(canonical).digest('hex');
+          const eventId = await appendEvent(client, row.tenant_id, row.run_id, 'sandbox.execution.attestation_reconciled', {
+            executionId: row.execution_id, evidenceDigest: digest, source: 'runner_status_api'
+          });
+          await client.query(
+            `INSERT INTO evidence_objects
+              (tenant_id,run_id,kind,object_uri,sha256,metadata,payload,payload_canonical,payload_digest_sha256)
+             VALUES($1,$2,'sandbox_attestation',$3,$4,$5::jsonb,$6::jsonb,$7,$8)
+             ON CONFLICT (tenant_id,kind,object_uri) WHERE kind='sandbox_attestation' DO NOTHING`,
+            [row.tenant_id,row.run_id,'agenthub://sandbox-executions/'+row.execution_id,
+              digest,JSON.stringify({eventId,executionId:row.execution_id,reconciled:true}),
+              canonical,canonical,digest]
+          );
+          const stored = await client.query<{ sha256: string }>(
+            `SELECT sha256 FROM evidence_objects
+             WHERE tenant_id=$1 AND kind='sandbox_attestation' AND object_uri=$2`,
+            [row.tenant_id,'agenthub://sandbox-executions/'+row.execution_id]
+          );
+          if (stored.rows[0]?.sha256 !== digest) throw new Error('SANDBOX_RECEIPT_IDEMPOTENCY_CONFLICT');
+          const transition = await client.query<{ transitioned: boolean }>(
+            `SELECT public.transition_sandbox_dispatch(
+              $1::uuid,$2::uuid,ARRAY['dispatching','unknown']::text[],'completed',$3::jsonb
+            ) AS transitioned`,
+            [row.execution_id,row.tenant_id,JSON.stringify({attestationDigest:digest,reconciled:true})]
+          );
+          if (!transition.rows[0]?.transitioned) {
+            const current = await client.query(
+              'SELECT state,attestation_digest FROM sandbox_execution_dispatches WHERE tenant_id=$1 AND execution_id=$2',
+              [row.tenant_id,row.execution_id]
+            );
+            if (current.rows[0]?.state !== 'completed' || current.rows[0]?.attestation_digest !== digest) {
+              throw new Error('SANDBOX_RECONCILIATION_STATE_CONFLICT');
+            }
+          }
+          await appendEvent(client,row.tenant_id,row.run_id,'sandbox.execution.recovered',{
+            executionId:row.execution_id,evidenceDigest:digest,exitCode:remote.attestation.exitCode
+          });
+          await client.query(
+            `UPDATE sandbox_execution_dispatches
+             SET reconciliation_attempts=reconciliation_attempts+1,last_reconciled_at=now(),
+                 last_remote_state='completed',reconciliation_error_code=NULL,updated_at=now()
+             WHERE tenant_id=$1 AND execution_id=$2`,
+            [row.tenant_id,row.execution_id]
+          );
+        } else {
+          await client.query(
+            `UPDATE sandbox_execution_dispatches
+             SET reconciliation_attempts=reconciliation_attempts+1,last_reconciled_at=now(),
+                 last_remote_state=$3,reconciliation_error_code=$4,updated_at=now()
+             WHERE tenant_id=$1 AND execution_id=$2 AND state IN ('dispatching','unknown')`,
+            [row.tenant_id,row.execution_id,remote.state,
+              remote.state === 'not_found' ? 'RUNNER_RECORD_NOT_FOUND_NO_REDISPATCH' : null]
+          );
+        }
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally { client.release(); }
+    } catch (error) {
+      await pool.query(
+        `UPDATE sandbox_execution_dispatches
+         SET reconciliation_attempts=reconciliation_attempts+1,last_reconciled_at=now(),
+             reconciliation_error_code=$3,updated_at=now()
+         WHERE tenant_id=$1 AND execution_id=$2 AND state IN ('dispatching','unknown')`,
+        [row.tenant_id,row.execution_id,error instanceof Error ? error.message.slice(0,100) : 'RECONCILIATION_FAILED']
+      );
+      console.error(JSON.stringify({event:'sandbox.reconciliation_failed',executionId:row.execution_id}));
+    }
+  }
+}
+
 async function main() {
   console.info(JSON.stringify({ event: 'worker.started', workerId, pollMs, leaseSeconds }));
+  let nextReconciliationAt = 0;
   while (!stopping) {
+    if (Date.now() >= nextReconciliationAt) {
+      nextReconciliationAt = Date.now() + 15_000;
+      try { await reconcileSandboxDispatches(); }
+      catch { console.error(JSON.stringify({event:'sandbox.reconciliation_poll_failed',workerId})); }
+    }
     try {
       const item = await claim();
       if (!item) {
