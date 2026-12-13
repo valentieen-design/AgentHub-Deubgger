@@ -6,5 +6,5 @@ admin_ssh_cidrs = ["REPLACE_WITH_OPERATOR_PUBLIC_IP/32"]
 worker_vpn_cidrs = ["10.90.0.0/24"]
 
 # Initial recommendation. CCX33 is the scale-up option.
-location    = "fsn1"
+location    = "nbg1"
 server_type = "ccx23"
