@@ -62,3 +62,20 @@ test('operations run feed bounds result size and scopes query by tenant', async 
   assert.deepEqual(queries[0]?.values, [tenantId, 10]);
   assert.match(queries[0]?.sql ?? '', /WHERE dr.tenant_id = \$1/);
 });
+
+
+test('evidence vault returns tenant-scoped metadata joined to project and run', async () => {
+  const { controller, queries } = createController('viewer');
+  const result = await controller.evidence(request, '20') as { evidence: unknown[] };
+  assert.equal(result.evidence.length, 1);
+  assert.deepEqual(queries[0]?.values, [tenantId, 20]);
+  assert.match(queries[0]?.sql ?? '', /e\.tenant_id = \$1/);
+  assert.match(queries[0]?.sql ?? '', /JOIN diagnostic_runs/);
+  assert.match(queries[0]?.sql ?? '', /JOIN projects/);
+});
+
+test('evidence vault bounds result size', async () => {
+  const { controller, queries } = createController('viewer');
+  await assert.rejects(controller.evidence(request, '101'), (error: unknown) => error instanceof BadRequestException);
+  assert.equal(queries.length, 0);
+});
