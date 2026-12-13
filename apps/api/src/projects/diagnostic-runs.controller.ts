@@ -237,7 +237,7 @@ export class DiagnosticRunsController {
         || path.startsWith('/') || path.includes('\\') || path.includes(':')
         || segments.some(part => !part || part === '.' || part === '..' || forbidden.has(part.toLowerCase()) || part.toLowerCase().startsWith('.env.'))
         || !allowedExtensions.some(extension => lowerPath.endsWith(extension))
-        || content.includes('\\0')) throw new BadRequestException('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
+        || content.includes('\0')) throw new BadRequestException('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
       if (seen.has(path)) throw new BadRequestException('PATCH_DUPLICATE_FILE_PATH');
       seen.add(path);
       totalBytes += Buffer.byteLength(content, 'utf8');
