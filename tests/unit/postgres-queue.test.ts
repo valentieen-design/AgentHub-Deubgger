@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { PoolClient } from 'pg';
-import { enqueueDiagnosticRun, claimWorkItem, completeWorkItem, retryWorkItem } from '../../apps/api/src/work-queue/postgres-queue';
+import { enqueueDiagnosticRun, claimWorkItem, completeWorkItem, extendWorkItemLease, retryWorkItem } from '../../apps/api/src/work-queue/postgres-queue';
 
 function clientReturning<T>(rows: T[] = [], rowCount = rows.length) {
   const calls: Array<{ sql: string; values: unknown[] }> = [];
@@ -41,4 +41,11 @@ test('completion requires a matching live lease token', async () => {
 test('retry returns lease_lost when token does not match', async () => {
   const db = clientReturning([]);
   assert.equal(await retryWorkItem(db, { id: 'job-1', leaseToken: 'wrong', errorCode: 'WORKER_TIMEOUT' }), 'lease_lost');
+});
+
+test('lease renewal requires the current unexpired lease token and caps duration', async () => {
+  const db = clientReturning([], 1);
+  assert.equal(await extendWorkItemLease(db, { id: 'job-1', leaseToken: 'token-1', leaseSeconds: 5000 }), true);
+  assert.match(db.calls[0].sql, /lease_expires_at > now\\(\\)/);
+  assert.equal(db.calls[0].values[2], 900);
 });
