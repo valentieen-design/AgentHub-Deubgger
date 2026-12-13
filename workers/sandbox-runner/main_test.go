@@ -45,3 +45,30 @@ func TestRootfsTreeHashDetectsContentChanges(t *testing.T) {
   if e=os.Chmod(file,0600);e!=nil{t.Fatal(e)}; if e=os.WriteFile(file,[]byte("modified"),0600);e!=nil{t.Fatal(e)}
   three,e:=treeHash(root);if e!=nil{t.Fatal(e)};if one==three{t.Fatal("rootfs hash did not detect modification")}
 }
+
+func TestCleanupStaleJobsRemovesInterruptedWorkspacesAndTemps(t *testing.T) {
+  state:=t.TempDir()
+  stale:=filepath.Join(state,"job-abandoned","rootfs")
+  if e:=os.MkdirAll(stale,0700);e!=nil{t.Fatal(e)}
+  if e:=os.WriteFile(filepath.Join(state,"stale.tmp"),[]byte("partial"),0600);e!=nil{t.Fatal(e)}
+  if e:=os.WriteFile(filepath.Join(state,"execution.json"),[]byte("{}"),0600);e!=nil{t.Fatal(e)}
+  if e:=cleanupStaleJobs(state);e!=nil{t.Fatal(e)}
+  if _,e:=os.Stat(filepath.Join(state,"job-abandoned"));!os.IsNotExist(e){t.Fatal("stale job directory remains")}
+  if _,e:=os.Stat(filepath.Join(state,"stale.tmp"));!os.IsNotExist(e){t.Fatal("stale temp file remains")}
+  if _,e:=os.Stat(filepath.Join(state,"execution.json"));e!=nil{t.Fatal("execution ledger was removed")}
+}
+func TestRunnerValidationRejectsWeakIsolationAndOversizedHostLimits(t *testing.T) {
+  server:=Server{image:"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+  req:=Request{
+    TenantID:"11111111-1111-4111-8111-111111111111",ApprovalID:"22222222-2222-4222-8222-222222222222",
+    ExecutionID:"44444444-4444-4444-8444-444444444444",WorkerID:"worker",ResourceID:"run:approved",
+    SourceRevision:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",SourceBundleSHA256:"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    ImageDigest:server.image,Operation:"test",Limits:Limits{CPUMillis:1000,MemoryMiB:512,PIDs:64,TimeoutSeconds:120,DiskMiB:512},
+    Isolation:Isolation{Profile:"agenthub-untrusted-v1",NetworkEgress:false,ReadOnlyRootFilesystem:false,HostMounts:false,Privileged:false,AllCapabilitiesDropped:true},
+  }
+  if e:=server.validate(req);e!=nil{t.Fatalf("valid request rejected: %v",e)}
+  req.Isolation.NetworkEgress=true
+  if e:=server.validate(req);e==nil{t.Fatal("weak isolation profile accepted")}
+  req.Isolation.NetworkEgress=false;req.Limits.MemoryMiB=8192
+  if e:=server.validate(req);e==nil{t.Fatal("unbounded memory limit accepted")}
+}
