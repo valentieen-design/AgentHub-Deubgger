@@ -56,7 +56,8 @@ export function inspectAccessibilitySemantics(files: AccessibilitySource[]) {
 
   const evidence = {
     adapter: 'typescript-jsx-accessibility-audit',
-    dimension: 'D8',
+    dimensionMappingVersion: 'cross-cutting-v1',
+    dimension: 'CROSS_CUTTING_ACCESSIBILITY',
     check: 'jsx_accessible_names_and_interaction_semantics',
     outcome: findings.length ? 'warning' : filesScanned ? 'passed' : 'not_applicable',
     filesScanned,
