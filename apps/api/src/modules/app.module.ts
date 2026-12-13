@@ -8,10 +8,11 @@ import { RepositoryConnectionsController } from '../projects/repository-connecti
 import { OidcAuthGuard } from '../auth/oidc-auth.guard';
 import { GovernanceController } from './governance.controller';
 import { GovernanceApprovalsController } from './governance-approvals.controller';
+import { AgentsController } from './agents.controller';
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [HealthController, PlatformController, ProjectsController, DiagnosticRunsController, RepositoryConnectionsController, GovernanceController, GovernanceApprovalsController],
+  controllers: [HealthController, PlatformController, ProjectsController, DiagnosticRunsController, RepositoryConnectionsController, GovernanceController, GovernanceApprovalsController, AgentsController],
   providers: [OidcAuthGuard],
 })
 export class AppModule {}
