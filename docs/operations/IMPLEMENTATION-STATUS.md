@@ -1,7 +1,7 @@
 # Implementation status
 
 ## Implemented in the foundation branch
-- Next.js/React console with responsive control-plane navigation, immersive overview, animated system motif, keyboard command palette (⌘/Ctrl+K), module navigation, onboarding dialog and explicit local-preview/readiness states. The Projects module now uses OIDC access tokens to list/create tenant projects, connect GitHub repositories, queue diagnostics against a full pinned commit SHA, and inspect run lifecycle events and evidence metadata. Sign-in/sign-out actions are exposed when OIDC is configured. Other module screens remain preview shells.
+- Next.js/React console with responsive control-plane navigation, immersive overview, animated system motif, keyboard command palette (⌘/Ctrl+K), module navigation, onboarding dialog and explicit local-preview/readiness states. The Projects module now uses OIDC access tokens to list/create tenant projects, connect GitHub repositories, queue diagnostics against a full pinned commit SHA, cancel eligible runs, and inspect run lifecycle events and evidence metadata. Sign-in/sign-out actions are exposed when OIDC is configured. Other module screens remain preview shells.
 - NestJS API bootstrap with liveness and dependency readiness endpoints.
 - PostgreSQL connection pool, health check and transaction-safe tenant context helper.
 - Migration runner with advisory locking, checksums and transactional migration execution. Migrations have not yet been run against a provisioned database.
