@@ -4,6 +4,7 @@ import { createHmac } from 'node:crypto';
 import {
   digestSandboxRequest,
   executeApprovedSandbox,
+  reconcileSandboxExecution,
   SandboxExecutionError,
   type SandboxAttestation,
   type SandboxExecutionRequest,
@@ -184,4 +185,56 @@ test('sandbox refuses to redispatch an execution still running remotely', async 
   const deps = dependencies(true, undefined, async () => new Response(JSON.stringify(status), { status: 200 }));
   await assert.rejects(executeApprovedSandbox(request, config, deps), /SANDBOX_REMOTE_EXECUTION_PENDING_GRANT_CONSUMED/);
   assert.deepEqual(deps.calls, ['approval', 'status']);
+});
+
+test('reconciler verifies a completed signed runner receipt without approval or redispatch', async () => {
+  const status = {
+    executionId: request.executionId,
+    tenantId: request.tenantId,
+    digest: digestSandboxRequest(request, config.imageDigest, config.limits),
+    state: 'completed',
+    response: signed(validAttestation())
+  };
+  let calls = 0;
+  const result = await reconcileSandboxExecution(request, config, async (_input, init) => {
+    calls += 1;
+    assert.equal(init?.method, 'GET');
+    assert.equal(init?.redirect, 'error');
+    return new Response(JSON.stringify(status), { status: 200 });
+  });
+  assert.equal(result.state, 'completed');
+  if (result.state === 'completed') assert.equal(result.attestation.executionId, request.executionId);
+  assert.equal(calls, 1);
+});
+
+test('reconciler leaves running, unknown and missing remote executions unresolved', async () => {
+  for (const state of ['running', 'unknown'] as const) {
+    const status = {
+      executionId: request.executionId, tenantId: request.tenantId,
+      digest: digestSandboxRequest(request, config.imageDigest, config.limits),
+      state, response: null
+    };
+    const result = await reconcileSandboxExecution(request, config, async () => new Response(JSON.stringify(status), { status: 200 }));
+    assert.equal(result.state, state);
+  }
+  const missing = await reconcileSandboxExecution(request, config, async () => new Response(null, { status: 404 }));
+  assert.equal(missing.state, 'not_found');
+});
+
+test('reconciler rejects a completed receipt with an invalid signature or mismatched digest', async () => {
+  const valid = signed(validAttestation());
+  const badSignature = { ...valid, signature: '0'.repeat(64) };
+  const status = {
+    executionId: request.executionId, tenantId: request.tenantId,
+    digest: digestSandboxRequest(request, config.imageDigest, config.limits),
+    state: 'completed', response: badSignature
+  };
+  await assert.rejects(
+    reconcileSandboxExecution(request, config, async () => new Response(JSON.stringify(status), { status: 200 })),
+    /SANDBOX_ATTESTATION_SIGNATURE_INVALID/
+  );
+  await assert.rejects(
+    reconcileSandboxExecution(request, config, async () => new Response(JSON.stringify({ ...status, digest: 'f'.repeat(64) }), { status: 200 })),
+    /SANDBOX_RECONCILIATION_BINDING_MISMATCH/
+  );
 });
