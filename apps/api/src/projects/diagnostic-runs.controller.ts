@@ -13,6 +13,7 @@ import {
 import { OidcAuthGuard } from '../auth/oidc-auth.guard';
 import { AuthenticatedRequest } from '../auth/auth.types';
 import { DatabaseService } from '../database/database.service';
+import { createHash } from 'node:crypto';
 import { cancelQueuedWorkForRun, enqueueDiagnosticRun } from '../work-queue/postgres-queue';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -186,7 +187,8 @@ export class DiagnosticRunsController {
     this.assertUuid(evidenceId, 'INVALID_EVIDENCE_ID');
     return this.database.withTenant(principal, async (client) => {
       const result = await client.query(
-        `SELECT e.id, e.run_id, e.kind, e.sha256, e.metadata, e.payload, e.created_at
+        `SELECT e.id, e.run_id, e.kind, e.sha256, e.metadata, e.payload,
+                e.payload_canonical, e.payload_digest_sha256, e.created_at
          FROM evidence_objects e
          JOIN diagnostic_runs dr
            ON dr.tenant_id = e.tenant_id AND dr.id = e.run_id
@@ -196,7 +198,21 @@ export class DiagnosticRunsController {
         [principal.tenantId, projectId, runId, evidenceId],
       );
       if (!result.rows[0]) throw new NotFoundException('EVIDENCE_NOT_FOUND');
-      return { evidence: result.rows[0] };
+      const { payload_canonical: canonical, payload_digest_sha256: expectedDigest, ...evidence } = result.rows[0];
+      const actualDigest = typeof canonical === 'string'
+        ? createHash('sha256').update(canonical).digest('hex')
+        : null;
+      return {
+        evidence: {
+          ...evidence,
+          integrity: {
+            algorithm: 'sha256',
+            verified: typeof expectedDigest === 'string' && actualDigest === expectedDigest.trim(),
+            expectedDigest: typeof expectedDigest === 'string' ? expectedDigest.trim() : null,
+            actualDigest,
+          },
+        },
+      };
     });
   }
 
