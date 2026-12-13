@@ -1,0 +1,10 @@
+# Copy to terraform.tfvars only after the owner approves provisioning.
+# Supply the operator's PUBLIC key, never a private key.
+ssh_public_key = "ssh-ed25519 REPLACE_WITH_PUBLIC_KEY"
+admin_ssh_cidrs = ["REPLACE_WITH_OPERATOR_PUBLIC_IP/32"]
+# These must be the actual private VPN source ranges used by trusted workers.
+worker_vpn_cidrs = ["10.90.0.0/24"]
+
+# Initial recommendation. CCX33 is the scale-up option.
+location    = "nbg1"
+server_type = "ccx23"

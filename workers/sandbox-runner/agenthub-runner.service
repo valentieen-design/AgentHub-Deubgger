@@ -1,0 +1,39 @@
+[Unit]
+Description=AgentHub gVisor isolated sandbox runner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+EnvironmentFile=/etc/agenthub-runner/runner.env
+ExecStart=/opt/agenthub-runner/bin/agenthub-runner
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+AppArmorProfile=agenthub-runner
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=false
+Delegate=yes
+LockPersonality=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/agenthub-runner /run
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_NET_ADMIN CAP_NET_RAW CAP_SETUID CAP_SETGID CAP_SYS_CHROOT CAP_DAC_OVERRIDE CAP_KILL
+AmbientCapabilities=CAP_SYS_ADMIN CAP_NET_ADMIN CAP_NET_RAW CAP_SETUID CAP_SETGID CAP_SYS_CHROOT CAP_DAC_OVERRIDE CAP_KILL
+LimitNOFILE=65536
+TasksMax=2048
+MemoryMax=2G
+CPUQuota=200%
+TimeoutStopSec=30
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

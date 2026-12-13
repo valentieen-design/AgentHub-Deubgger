@@ -1,0 +1,71 @@
+name: CI
+on:
+  push:
+    branches: [main, 'foundation/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: agenthub
+          POSTGRES_PASSWORD: agenthub_ci
+          POSTGRES_DB: agenthub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agenthub -d agenthub"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://agenthub:agenthub_ci@localhost:5432/agenthub
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+      - name: Build isolated runner daemon
+        working-directory: workers/sandbox-runner
+        run: go build -trimpath -ldflags='-s -w' ./...
+      - name: Test isolated runner daemon
+        working-directory: workers/sandbox-runner
+        run: go test -race ./...
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Apply all PostgreSQL migrations
+        run: pnpm --filter @agenthub/api migrate
+      - name: Verify approval, sandbox recovery and evidence idempotency against PostgreSQL
+        run: pnpm --filter @agenthub/api exec node scripts/test-approval-consumption.mjs
+      - run: pnpm build
+
+  runner-infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - name: Check Terraform formatting
+        run: terraform fmt -check -diff -recursive infra/hetzner
+      - name: Initialize provider without a backend
+        run: terraform -chdir=infra/hetzner init -backend=false -input=false
+      - name: Validate Hetzner infrastructure schema
+        run: terraform -chdir=infra/hetzner validate
+      - name: Check runner host scripts
+        run: |
+          bash -n workers/sandbox-runner/scripts/install-gvisor.sh
+          bash -n workers/sandbox-runner/scripts/runner-host-preflight.sh
