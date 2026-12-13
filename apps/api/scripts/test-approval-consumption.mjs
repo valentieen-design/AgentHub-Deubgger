@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { Pool } from 'pg';
 
 const connectionString = process.env.DATABASE_URL;
@@ -235,14 +236,14 @@ try {
     [recoveryExecutionId,tenantId,JSON.stringify({errorCode:'WORKER_CRASH'})]
   );
   assert.equal(recoveryUnknown.rows[0].changed,true,'interrupted dispatch must remain recoverable');
-  const recoveryDigest='e'.repeat(64);
+  const evidencePayload=JSON.stringify({executionId:recoveryExecutionId,attestation:'signed-test-receipt'});
+  const recoveryDigest=createHash('sha256').update(evidencePayload).digest('hex');
   const recoveryTransitions = await Promise.all([1,2].map(() => pool.query(
     "SELECT public.transition_sandbox_dispatch($1,$2,ARRAY['unknown']::text[],'completed',$3::jsonb) AS changed",
     [recoveryExecutionId,tenantId,JSON.stringify({attestationDigest:recoveryDigest,reconciled:true})]
   )));
   assert.deepEqual(recoveryTransitions.map(result => result.rows[0].changed).sort(),[false,true],
     'concurrent reconcilers must produce exactly one state transition');
-  const evidencePayload=JSON.stringify({executionId:recoveryExecutionId,attestation:'signed-test-receipt'});
   const evidenceValues=[tenantId,dispatchRunId,'agenthub://sandbox-executions/'+recoveryExecutionId,recoveryDigest,
     JSON.stringify({executionId:recoveryExecutionId}),evidencePayload,evidencePayload,recoveryDigest];
   const evidenceInsert=`INSERT INTO evidence_objects
