@@ -23,10 +23,11 @@
 - Tenant-scoped diagnostic run event timeline API: `GET /v1/projects/:projectId/runs/:runId/events`.
 - Tenant-scoped operations APIs for project/run/queue aggregates and recent run feed; bounded result sizes and tenant predicates are enforced.
 - Tenant-scoped governance audit read API with role gating (`owner`, `admin`, `auditor`) and bounded result sizes.
+- Persisted tenant-scoped approval requests with a 24-hour expiry, constrained action/resource/reason fields, owner/admin decision rights, self-approval prevention, single-transition semantics and audit events. The console Governance panel can create, approve and reject requests.
 - Console Operations panel for live tenant metrics, recent diagnostic runs and durable queue counts.
-- Console Governance panel for read-only tenant audit event review. It does not claim immutable storage or provide approval workflows.
+- Console Governance panel for approval requests/decisions and tenant audit event review. Audit retention and immutability still depend on database and storage operations.
 - Repair acceptance gate requiring reproduction, tests, security checks, independent verifier, patch hash and pinned source revision.
-- Tenant/autonomy policy evaluator with deny-by-default boundaries. The evaluator now applies explicit A0–A4 action ceilings and validates repository-write approval grants against tenant, distinct approver, action, resource and expiry. This is a tested policy primitive; a persisted approval lifecycle and enforcement wiring into every API/worker mutation path are still outstanding.
+- Tenant/autonomy policy evaluator with deny-by-default boundaries. The evaluator now applies explicit A0–A4 action ceilings and validates repository-write approval grants against tenant, distinct approver, action, resource and expiry. The approval lifecycle is persisted and exposed in the API/console, but worker-side grant consumption and enforcement on every mutation path are still outstanding.
 - APEX modality registry and test-definition contracts; modality runners are not implemented.
 - Enterprise target topology documented as 15 independently deployable machine services, with 15 candidate technology additions and explicit trust boundaries, contracts, data ownership and release gates. These are target architecture decisions, not deployed services.
 - CI workflow for typecheck, tests and build.
@@ -39,8 +40,8 @@
 - Model gateway, model-provider integrations and actual autonomous agent execution.
 - Real language/runtime debugger adapters and sandbox provisioning.
 - APEX modality execution engines and MAML integration. The exact MAML source specification is still required before its internals can be implemented accurately.
-- External object storage for large evidence, signed worker events, streaming/event transport and approvals UI. Current diagnostic evidence is stored as small PostgreSQL-backed event payloads with SHA-256 digests.
-- Complete operational console, settings, organization management and agent-specific chat experiences. The Operations and Governance read views are now API-backed; approvals, policy administration, global evidence vault and tenant settings remain outstanding.
+- External object storage for large evidence, signed worker events and streaming/event transport. Current diagnostic evidence is stored as small PostgreSQL-backed event payloads with SHA-256 digests. Approval records are not yet consumed by worker mutation paths.
+- Complete operational console, settings, organization management and agent-specific chat experiences. The Operations and Governance read views are now API-backed; policy administration, global evidence payload vault and tenant settings remain outstanding.
 - Production infrastructure, deployment, secrets integration, load/soak testing, disaster recovery and security review.
 
 Do not expose planned capabilities as available product features until implementation and acceptance tests pass. A green CI run validates only the code paths covered by the current workflow; it does not establish production readiness.
