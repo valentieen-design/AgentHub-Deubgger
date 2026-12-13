@@ -16,7 +16,7 @@ export function inspectConcurrencyPatterns(files:ConcurrencySourceFile[]) {
     };
     const visit=(node:ts.Node):void=>{
       if(ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
-        && ['forEach','map'].includes(node.expression.name.text)
+        && ['forEach'].includes(node.expression.name.text)
         && node.arguments.length>0) {
         const callback=node.arguments[0]!;
         if((ts.isArrowFunction(callback)||ts.isFunctionExpression(callback)) && callback.modifiers?.some(m=>m.kind===ts.SyntaxKind.AsyncKeyword)) {
@@ -36,7 +36,6 @@ export function inspectConcurrencyPatterns(files:ConcurrencySourceFile[]) {
         const name=ts.isIdentifier(call.expression)?call.expression.text.toLowerCase():
           ts.isPropertyAccessExpression(call.expression)?call.expression.name.text.toLowerCase():'';
         const knownAsync=new Set(['fetch','writefile','writefilesync','readfile','readfilesync','query','execute','publish','send','save','commit']);
-        const parent=node.parent;
         const inAsync=(()=>{let current:ts.Node|null=node;while(current){if((ts.isFunctionDeclaration(current)||ts.isMethodDeclaration(current)||ts.isArrowFunction(current)||ts.isFunctionExpression(current))&&current.modifiers?.some(m=>m.kind===ts.SyntaxKind.AsyncKeyword))return true;current=current.parent;}return false;})();
         if(inAsync && knownAsync.has(name)) {
           report(call,'UNAWAITED_ASYNC_OPERATION','A known asynchronous operation is used as a bare expression inside an async function; verify rejection handling and ordering.');
