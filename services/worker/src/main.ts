@@ -109,7 +109,7 @@ async function execute(item: WorkItem): Promise<void> {
     );
     const linked = connection.rows[0];
     if (!linked) throw new Error('REPOSITORY_CONNECTION_NOT_FOUND');
-    const installationId = /^github-app-installation:\/\/(\\d{1,20})$/.exec(linked.credential_reference)?.[1];
+    const installationId = /^github-app-installation:\/\/(\d{1,20})$/.exec(linked.credential_reference)?.[1];
     if (!installationId) throw new Error('INVALID_GITHUB_INSTALLATION_REFERENCE');
     const snapshot = await inspectGitHubRepository({
       repositoryId: linked.external_repo_id,
