@@ -4,7 +4,7 @@
 
 The worker is a separate execution-plane process. It polls the PostgreSQL work queue, claims one job at a time with `FOR UPDATE SKIP LOCKED`, changes the run to `running`, emits durable lifecycle events, executes a registered deterministic adapter, stores a digest-backed evidence record, and completes the job only while its lease token remains valid.
 
-The initial adapter supports D1 source/revision validation and, when a project run is pinned to a GitHub repository, retrieves the pinned commit and recursive Git tree using a GitHub App installation token. It records a repository inventory and SHA-256 evidence digest. The current inventory adapter does not yet download or analyse file contents. It checks reference syntax. It does **not** clone a repository, inspect source files, compile code, run tests, or establish that the referenced revision exists. The emitted evidence records these limitations. Do not describe this adapter as full source debugging.
+The initial adapter supports D1 repository-tree inventory and D2 TypeScript/JavaScript syntax parsing. When a run is pinned to a GitHub connection, it retrieves the pinned commit and recursive Git tree, then downloads up to 100 supported source files (512 KiB per file, 5 MiB total). It records source-file hashes, parser findings with file/line/column locations, explicit coverage limits and SHA-256 evidence digests. It does **not** clone a repository, run package scripts, execute repository code, type-check the complete project, compile it, run tests or establish runtime correctness. Do not describe this as full source debugging.
 
 ## Database identity
 
@@ -30,7 +30,7 @@ Set `WORKER_DATABASE_URL` to the dedicated worker connection string. Configure `
 
 - `WORKER_ID`: stable worker identity; defaults to host, process and random suffix.
 - `WORKER_POLL_INTERVAL_MS`: idle polling interval; defaults to 1000.
-- `WORKER_LEASE_SECONDS`: lease duration, bounded to 30–900 seconds; defaults to 120.
+- `WORKER_LEASE_SECONDS`: lease duration, bounded to 30–900 seconds; defaults to 120. Active jobs renew their lease every third of the configured duration, with a five-second minimum heartbeat interval.
 - `WORKER_DB_POOL_MAX`: database pool size; defaults to 2.
 
 Apply migrations before starting the worker:
@@ -43,7 +43,7 @@ pnpm --filter @agenthub/worker dev
 ## Lifecycle and safety
 
 - Claims are atomic and competing workers skip locked rows.
-- Every claim receives a random lease token. Completion requires the same token and a live lease.
+- Every claim receives a random lease token. Active execution renews the lease while the worker is running. Completion requires the same token and a live lease.
 - Cancelled runs are not overwritten by a late worker.
 - Infrastructure/handler errors are retried with bounded exponential delay and ultimately dead-lettered.
 - SIGINT and SIGTERM stop polling and close the database pool.
