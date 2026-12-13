@@ -33,12 +33,13 @@ test('run state machine rejects skipping independent verification', () => {
   assert.equal(transitionRun(run, 'verifying').status, 'verifying');
 });
 
-test('capability registry does not overstate unimplemented D4-D12 adapters', () => {
+test('capability registry reports only implemented canonical dimensions as experimental', () => {
   const registry = new CapabilityRegistry();
   const dimensions = registry.list();
   assert.equal(dimensions.length, 12);
-  for (const dimension of dimensions.filter(item => item.dimension !== 'D1_SOURCE_REPOSITORY' && item.dimension !== 'D2_SYNTAX_GRAMMAR' && item.dimension !== 'D3_SEMANTICS_TYPES')) {
-    assert.equal(dimension.support, 'experimental');
+  const experimental = dimensions.filter(item => item.support === 'experimental').map(item => item.dimension).sort();
+  assert.deepEqual(experimental, ['D12_INFRASTRUCTURE_SECURITY', 'D1_SOURCE_REPOSITORY', 'D2_SYNTAX_GRAMMAR'].sort());
+  for (const dimension of dimensions.filter(item => item.support === 'unsupported')) {
     assert.match(dimension.limitations.join(' '), /No executable adapter/);
   }
 });
