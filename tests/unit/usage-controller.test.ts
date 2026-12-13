@@ -21,7 +21,7 @@ function createController(rows: unknown[]) {
 
 test('usage endpoint returns tenant plan and monthly allowance', async () => {
   const { controller, calls } = createController([{
-    plan_code: 'growth', max_runs_per_month: 1000, accepted_runs: 21,
+    plan_code: 'growth', plan_status: 'active', max_runs_per_month: 1000, accepted_runs: 21,
     remaining_runs: 979, queued_jobs: 3, active_jobs: 2,
   }]);
   const result = await controller.current(request) as { status: string; usage: Record<string, unknown> };
