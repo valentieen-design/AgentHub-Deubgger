@@ -13,6 +13,7 @@ Restart=on-failure
 RestartSec=5
 UMask=0077
 NoNewPrivileges=true
+AppArmorProfile=agenthub-runner
 PrivateTmp=true
 ProtectHome=true
 ProtectSystem=strict
