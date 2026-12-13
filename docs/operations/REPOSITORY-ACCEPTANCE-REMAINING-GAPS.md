@@ -7,7 +7,7 @@ This document supersedes older milestone wording where it conflicts with the cur
 
 ## Verified repository baseline
 
-The latest verified baseline before the repository patch executor was CI run #650. The new migration 0012, API/worker executor, least-privilege grants, unit tests and PostgreSQL integration coverage are being validated in the current CI run.
+The latest completed validation is GitHub Actions CI run [#747](https://github.com/valentieen-design/AgentHub-Deubgger/actions/runs/49142289646) on commit `0f937049379d087b325ded67ac9a56896bde37b2`. It passed TypeScript typecheck, all unit tests, migrations 0001–0012 against ephemeral PostgreSQL 16, approval/RLS/patch-ledger integration checks and the production build.
 
 The repository currently contains:
 - Tenant-scoped API and console vertical slices for projects, repository connections, diagnostic runs, events, evidence metadata, governance approvals, operations and agent catalog.
