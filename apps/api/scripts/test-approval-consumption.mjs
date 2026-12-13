@@ -208,6 +208,54 @@ try {
     pool.query("UPDATE sandbox_execution_dispatches SET immutable_intent = '{}'::jsonb WHERE execution_id = $1", [dispatchExecutionId]),
     /SANDBOX_DISPATCH_INTENT_IMMUTABLE/
   );
+
+  const recoveryExecutionId = 'abababab-abab-4bab-8bab-abababababab';
+  const recoveryWorkItemId = 'acacacac-acac-4cac-8cac-acacacacacac';
+  await pool.query(
+    `INSERT INTO work_items(id,tenant_id,run_id,kind,status,payload)
+     VALUES($1,$2,$3,'sandbox_execute','dead_letter',$4::jsonb)`,
+    [recoveryWorkItemId,tenantId,dispatchRunId,JSON.stringify({
+      executionId:recoveryExecutionId,approvalId:dispatchApprovalId,resourceId:'recovery-test',
+      sourceBundleUrl:'https://artifacts.example.test/source.tgz',sourceBundleSha256:'b'.repeat(64),operation:'test'
+    })]
+  );
+  await pool.query(
+    `INSERT INTO sandbox_execution_dispatches
+      (execution_id,tenant_id,run_id,work_item_id,approval_id,resource_id,immutable_intent,state)
+     VALUES($1,$2,$3,$4,$5,'recovery-test',$6::jsonb,'dispatching')`,
+    [recoveryExecutionId,tenantId,dispatchRunId,recoveryWorkItemId,dispatchApprovalId,
+      JSON.stringify({executionId:recoveryExecutionId,sourceRevision:'a'.repeat(40)})]
+  );
+  await pool.query(
+    "INSERT INTO sandbox_execution_dispatch_events(execution_id,tenant_id,from_state,to_state,metadata) VALUES($1,$2,'prepared','dispatching','{}'::jsonb)",
+    [recoveryExecutionId,tenantId]
+  );
+  const recoveryUnknown = await pool.query(
+    "SELECT public.transition_sandbox_dispatch($1,$2,ARRAY['dispatching']::text[],'unknown',$3::jsonb) AS changed",
+    [recoveryExecutionId,tenantId,JSON.stringify({errorCode:'WORKER_CRASH'})]
+  );
+  assert.equal(recoveryUnknown.rows[0].changed,true,'interrupted dispatch must remain recoverable');
+  const recoveryDigest='e'.repeat(64);
+  const recoveryComplete = await pool.query(
+    "SELECT public.transition_sandbox_dispatch($1,$2,ARRAY['unknown']::text[],'completed',$3::jsonb) AS changed",
+    [recoveryExecutionId,tenantId,JSON.stringify({attestationDigest:recoveryDigest,reconciled:true})]
+  );
+  assert.equal(recoveryComplete.rows[0].changed,true,'verified remote receipt must complete an unknown dispatch');
+  const evidencePayload=JSON.stringify({executionId:recoveryExecutionId,attestation:'signed-test-receipt'});
+  const evidenceValues=[tenantId,dispatchRunId,'agenthub://sandbox-executions/'+recoveryExecutionId,recoveryDigest,
+    JSON.stringify({executionId:recoveryExecutionId}),evidencePayload,evidencePayload,recoveryDigest];
+  const evidenceInsert=`INSERT INTO evidence_objects
+    (tenant_id,run_id,kind,object_uri,sha256,metadata,payload,payload_canonical,payload_digest_sha256)
+    VALUES($1,$2,'sandbox_attestation',$3,$4,$5::jsonb,$6::jsonb,$7,$8)
+    ON CONFLICT (tenant_id,kind,object_uri) WHERE kind='sandbox_attestation' DO NOTHING`;
+  assert.equal((await pool.query(evidenceInsert,evidenceValues)).rowCount,1,'first receipt persistence must insert');
+  assert.equal((await pool.query(evidenceInsert,evidenceValues)).rowCount,0,'receipt replay must not insert a duplicate');
+  const receiptCount=await pool.query(
+    "SELECT count(*)::int AS count FROM evidence_objects WHERE tenant_id=$1 AND kind='sandbox_attestation' AND object_uri=$2",
+    [tenantId,'agenthub://sandbox-executions/'+recoveryExecutionId]
+  );
+  assert.equal(receiptCount.rows[0].count,1,'exactly one receipt row must exist per execution');
+
   const patchStart = await pool.query(
     "SELECT public.transition_repository_patch_execution($1,$2,ARRAY['prepared']::text[],'applying',$3::jsonb) AS changed",
     [patchExecutionId,tenantId,JSON.stringify({attempt:1})]
@@ -273,7 +321,7 @@ try {
   const wrongDigest = await createApproval('approved', new Date(Date.now() + 60_000));
   assert.equal(await consume(wrongDigest, { executionDigest: 'not-a-sha256-digest' }), false, 'invalid execution digest must be denied');
 
-  process.stdout.write('PostgreSQL integration checks passed: tenant RLS isolation, dispatch and patch ledger isolation, immutable execution intents, retry/reconciliation transitions, terminal idempotency, approval concurrency, one-time use, expiry, decision state, action/resource/digest binding, audit event and worker grants.\\n');
+  process.stdout.write('PostgreSQL integration checks passed: tenant RLS isolation, dispatch and patch ledger isolation, immutable execution intents, retry/reconciliation transitions including unknown-state receipt recovery, exactly-once evidence persistence, terminal idempotency, approval concurrency, one-time use, expiry, decision state, action/resource/digest binding, audit event and worker grants.\\n');
 } finally {
   await pool.query('DELETE FROM tenants WHERE id = $1 OR id = $2', [tenantId, otherTenantId]).catch(() => undefined);
   await pool.end();
