@@ -10,6 +10,7 @@ import { inspectTypeScriptSemantics } from './typescript-semantics.js';
 import { inspectControlDataFlow } from './control-data-flow.js';
 import { inspectConcurrencyPatterns } from './concurrency-audit.js';
 import { inspectResourceLifecycle } from './resource-lifecycle.js';
+import { inspectBinaryFormats } from './binary-abi.js';
 import { inspectDependencyManifests } from './dependency-manifest.js';
 import { scanForSecretPatterns } from './secret-scan.js';
 import { inspectDependencyReproducibility } from './dependency-reproducibility.js';
@@ -199,6 +200,11 @@ async function executeDiagnostic(item: WorkItem): Promise<void> {
     evidenceItems.push({
       ...resourceLifecycle,
       sha256: createHash('sha256').update(JSON.stringify(resourceLifecycle)).digest('hex')
+    });
+    const binaryFormats = inspectBinaryFormats(snapshot.binaryFiles);
+    evidenceItems.push({
+      ...binaryFormats,
+      sha256: createHash('sha256').update(JSON.stringify(binaryFormats)).digest('hex')
     });
     evidenceItems.push(inspectDependencyManifests(snapshot.sourceFiles));
     evidenceItems.push(scanForSecretPatterns(snapshot.sourceFiles));
