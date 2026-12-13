@@ -263,8 +263,8 @@ export class DiagnosticRunsController {
       );
       const connection = connectionResult.rows[0];
       if (!connection) throw new NotFoundException('REPOSITORY_CONNECTION_NOT_FOUND');
-      const installationId = /^github-app-installation:\/\/(\\d{1,20})$/.exec(connection.credential_reference)?.[1];
-      if (!installationId || !/^\\d{1,20}$/.test(connection.external_repo_id)) throw new ConflictException('GITHUB_APP_INSTALLATION_REQUIRED');
+      const installationId = /^github-app-installation:\/\/(\d{1,20})$/.exec(connection.credential_reference)?.[1];
+      if (!installationId || !/^\d{1,20}$/.test(connection.external_repo_id)) throw new ConflictException('GITHUB_APP_INSTALLATION_REQUIRED');
       const canonical = JSON.stringify({
         tenantId: principal.tenantId, approvalId: input.approvalId, repositoryConnectionId: input.repositoryConnectionId,
         baseCommitSha: run.source_revision, files
