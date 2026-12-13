@@ -13,7 +13,7 @@ import {
 import { OidcAuthGuard } from '../auth/oidc-auth.guard';
 import { AuthenticatedRequest } from '../auth/auth.types';
 import { DatabaseService } from '../database/database.service';
-import { enqueueDiagnosticRun } from '../work-queue/postgres-queue';
+import { cancelQueuedWorkForRun, enqueueDiagnosticRun } from '../work-queue/postgres-queue';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -123,12 +123,7 @@ export class DiagnosticRunsController {
         if (!exists.rowCount) throw new NotFoundException('DIAGNOSTIC_RUN_NOT_FOUND');
         throw new BadRequestException('DIAGNOSTIC_RUN_NOT_CANCELLABLE');
       }
-      await client.query(
-        `UPDATE work_items SET status = 'cancelled', lease_owner = NULL, lease_token = NULL,
-           lease_expires_at = NULL, updated_at = now()
-         WHERE tenant_id = $1 AND run_id = $2 AND status IN ('queued','leased')`,
-        [principal.tenantId, runId],
-      );
+      await cancelQueuedWorkForRun(client, { tenantId: principal.tenantId, runId });
       await client.query(
         'INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, decision, details) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)',
         [principal.tenantId, membership.userId, 'diagnostic_run.cancel', 'diagnostic_run', runId, 'allowed', JSON.stringify({ projectId })],
