@@ -80,7 +80,7 @@ function dependencies(consumed = true, fetcher: typeof fetch = async () => new R
       const method = init?.method ?? 'GET';
       if (method === 'GET') {
         calls.push('status');
-        assert.match(new URL(String(input)).pathname, /^\\/v1\\/executions\\//);
+        assert.match(new URL(String(input)).pathname, /^\/v1\/executions\//);
         assert.equal(init?.redirect, 'error');
         return statusFetcher ? statusFetcher(input as RequestInfo, init) : new Response(null, { status: 404 });
       }
