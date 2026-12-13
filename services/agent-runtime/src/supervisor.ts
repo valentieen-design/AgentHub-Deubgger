@@ -92,7 +92,17 @@ export class SupervisorRuntime {
   constructor(
     private readonly gateway: ModelGateway,
     private readonly limits: SupervisorLimits = {},
-  ) {}
+  ) {
+    const bounds: Array<[number | undefined, number, number, string]> = [
+      [limits.maxTasks, 1, 16, 'SUPERVISOR_MAX_TASKS_INVALID'],
+      [limits.maxTotalTaskCharacters, 100, 50_000, 'SUPERVISOR_PLAN_CHARACTER_BUDGET_INVALID'],
+      [limits.maxTaskOutputCharacters, 100, 100_000, 'SUPERVISOR_OUTPUT_BUDGET_INVALID'],
+      [limits.maxExecutionMs, 1000, 600_000, 'SUPERVISOR_EXECUTION_BUDGET_INVALID'],
+    ];
+    for (const [value, min, max, code] of bounds) {
+      if (value !== undefined && (!Number.isInteger(value) || value < min || value > max)) throw new Error(code);
+    }
+  }
 
   async plan(request: string): Promise<{ plan: SupervisorPlan; model: { provider: string; name: string } }> {
     if (typeof request !== 'string' || request.trim().length < 8 || request.length > 8000) {
@@ -150,12 +160,14 @@ export class SupervisorRuntime {
       const remaining = deadline - Date.now();
       if (remaining <= 0) throw new Error('SUPERVISOR_EXECUTION_BUDGET_EXCEEDED');
       const dependencyOutputs = Object.fromEntries(task.dependsOn.map((dependency) => [dependency, outputs.get(dependency)!]));
-      const output = await handler({
-        runId: input.runId,
-        task,
-        dependencyOutputs,
-        signal: AbortSignal.timeout(remaining),
+      const signal = AbortSignal.timeout(remaining);
+      const timedOut = new Promise<never>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new Error('SUPERVISOR_EXECUTION_BUDGET_EXCEEDED')), { once: true });
       });
+      const output = await Promise.race([
+        handler({ runId: input.runId, task, dependencyOutputs, signal }),
+        timedOut,
+      ]);
       if (typeof output !== 'string' || output.length > maxOutput) throw new Error('SPECIALIST_OUTPUT_INVALID');
       outputs.set(task.id, output);
     }
