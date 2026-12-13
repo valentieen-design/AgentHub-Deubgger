@@ -173,15 +173,16 @@ export async function applyApprovedRepositoryPatch(input: ApprovedRepositoryPatc
   let totalBytes = 0;
   const seen = new Set<string>();
   for (const file of input.files) {
-    if (!file || typeof file.path !== 'string' || typeof file.content !== 'string'
-      || file.path.length < 1 || file.path.length > 240 || file.content.length > 128 * 1024
+    if (!file || typeof file.path !== 'string' || typeof file.content !== 'string') throw new Error('PATCH_FILE_INVALID');
+    const segments = file.path.split('/');
+    const lowerPath = file.path.toLowerCase();
+    const forbidden = new Set(['.git','.env','secrets','secret','credentials','credential','node_modules']);
+    const allowedExtensions = ['.ts','.tsx','.js','.jsx','.json','.md','.yml','.yaml','.css','.scss','.html','.sql','.sh','.toml','.xml'];
+    if (file.path.length < 1 || file.path.length > 240 || file.content.length > 128 * 1024
       || file.path.startsWith('/') || file.path.includes('\\') || file.path.includes(':')
-      || file.path.split('/').some(part => !part || part === '.' || part === '..')
-      || /(^|\\/)\\.git(\\/|$)/i.test(file.path)
-      || /(^|\\/)(?:\.env(?:\\.|$)|secrets?|credentials?)(?:\\/|$)/i.test(file.path)
-      || /(^|\\/)node_modules(\\/|$)/i.test(file.path)
-      || !/\\.(?:ts|tsx|js|jsx|json|md|ya?ml|css|scss|html|sql|sh|toml|xml)$/i.test(file.path)
-      || file.content.includes('\0')) throw new Error('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
+      || segments.some(part => !part || part === '.' || part === '..' || forbidden.has(part.toLowerCase()) || part.toLowerCase().startsWith('.env.'))
+      || !allowedExtensions.some(extension => lowerPath.endsWith(extension))
+      || file.content.includes('\\0')) throw new Error('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
     if (seen.has(file.path)) throw new Error('PATCH_DUPLICATE_FILE_PATH');
     seen.add(file.path);
     totalBytes += Buffer.byteLength(file.content, 'utf8');
