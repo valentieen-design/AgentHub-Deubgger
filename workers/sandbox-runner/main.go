@@ -49,7 +49,7 @@ type Attestation struct {
 }
 type Response struct { Attestation Attestation `json:"attestation"`; Signature string `json:"signature"` }
 type Record struct { Digest string `json:"digest"`; State string `json:"state"`; Response *Response `json:"response,omitempty"`; UpdatedAt string `json:"updatedAt"` }
-type Server struct { token, key, image, rootfs, state, runsc string; hosts map[string]bool; maxBundle int64; mu sync.Mutex; records map[string]Record; slots chan struct{} }
+type Server struct { token, key, image, rootfs, rootfsHash, state, runsc string; hosts map[string]bool; maxBundle int64; mu sync.Mutex; records map[string]Record; slots chan struct{} }
 
 var shaRE=regexp.MustCompile(`^[a-f0-9]{64}$`)
 var revRE=regexp.MustCompile(`^[a-fA-F0-9]{40,64}$`)
@@ -123,6 +123,18 @@ func copyTree(src,dst string) error {
 		in,e:=os.Open(p); if e!=nil{return e}; defer in.Close(); out,e:=os.OpenFile(to,os.O_CREATE|os.O_EXCL|os.O_WRONLY,info.Mode().Perm()&0555|0400); if e!=nil{return e}; _,e=io.Copy(out,in); ce:=out.Close(); if e!=nil{return e}; if ce!=nil{return ce}; return os.Chown(to,65532,65532)
 	})
 }
+func treeHash(root string)(string,error){
+  h:=sha256.New()
+  err:=filepath.Walk(root,func(p string,info os.FileInfo,e error)error{
+    if e!=nil{return e}; rel,e:=filepath.Rel(root,p);if e!=nil{return e}; rel=filepath.ToSlash(rel)
+    if info.Mode()&os.ModeSymlink!=0 { target,e:=os.Readlink(p);if e!=nil{return e};_,_=fmt.Fprintf(h,"L\\x00%s\\x00%s\\n",rel,target);return nil }
+    if info.IsDir(){_,_=fmt.Fprintf(h,"D\\x00%s\\x00%o\\n",rel,info.Mode().Perm());return nil}
+    if !info.Mode().IsRegular(){return errors.New("ROOTFS_SPECIAL_FILE_REJECTED")}
+    _,_=fmt.Fprintf(h,"F\\x00%s\\x00%o\\n",rel,info.Mode().Perm())
+    file,e:=os.Open(p);if e!=nil{return e};defer file.Close();_,e=io.Copy(h,file);if e!=nil{return e};_,_=h.Write([]byte{0});return nil
+  })
+  if err!=nil{return "",err};return hex.EncodeToString(h.Sum(nil)),nil
+}
 func sealRootfs(root string) error {
   return filepath.Walk(root,func(p string,info os.FileInfo,e error)error{if e!=nil{return e}; if info.IsDir(){return os.Chmod(p,0555)}; if info.Mode().IsRegular(){return os.Chmod(p,info.Mode().Perm()&0555|0400)}; return nil})
 }
@@ -185,13 +197,14 @@ func (s *Server) handler(w http.ResponseWriter,r *http.Request) {
 }
 func main() {
 	get:=func(k,d string)string{if v:=os.Getenv(k);v!=""{return v};return d}
-	s:=&Server{token:get("RUNNER_BEARER_TOKEN",""),key:get("RUNNER_ATTESTATION_KEY",""),image:get("RUNNER_IMAGE_DIGEST",""),rootfs:get("RUNNER_ROOTFS",""),state:get("RUNNER_STATE_DIR","/var/lib/agenthub-runner"),runsc:get("RUNSC_PATH","/usr/bin/runsc"),hosts:map[string]bool{},maxBundle:64*1024*1024,records:map[string]Record{},slots:make(chan struct{},1)}
+	if len(os.Args)==3&&os.Args[1]=="hash-rootfs"{v,e:=treeHash(os.Args[2]);if e!=nil{panic(e)};fmt.Println(v);return}
+	s:=&Server{token:get("RUNNER_BEARER_TOKEN",""),key:get("RUNNER_ATTESTATION_KEY",""),image:get("RUNNER_IMAGE_DIGEST",""),rootfs:get("RUNNER_ROOTFS",""),rootfsHash:get("RUNNER_ROOTFS_TREE_SHA256",""),state:get("RUNNER_STATE_DIR","/var/lib/agenthub-runner"),runsc:get("RUNSC_PATH","/usr/bin/runsc"),hosts:map[string]bool{},maxBundle:64*1024*1024,records:map[string]Record{},slots:make(chan struct{},1)}
 	if n,e:=strconv.ParseInt(os.Getenv("RUNNER_MAX_BUNDLE_BYTES"),10,64);e==nil&&n>0&&n<=256*1024*1024{s.maxBundle=n}
 	for _,h:=range strings.Split(os.Getenv("RUNNER_ARTIFACT_HOSTS"),","){h=strings.ToLower(strings.TrimSpace(h));if h!=""{s.hosts[h]=true}}
-	if len(s.token)<32||len(s.key)<32||s.token==s.key||!shaRE.MatchString(strings.TrimPrefix(s.image,"sha256:"))||!strings.HasPrefix(s.image,"sha256:")||s.rootfs==""||len(s.hosts)==0{panic("RUNNER_REQUIRED_CONFIGURATION_INVALID")}
+	if len(s.token)<32||len(s.key)<32||s.token==s.key||!shaRE.MatchString(strings.TrimPrefix(s.image,"sha256:"))||!strings.HasPrefix(s.image,"sha256:")||s.rootfs==""||!shaRE.MatchString(s.rootfsHash)||len(s.hosts)==0{panic("RUNNER_REQUIRED_CONFIGURATION_INVALID")}
 	if os.Geteuid()!=0{panic("RUNNER_REQUIRES_DEDICATED_ROOTFUL_HOST")}
 	if st,e:=os.Stat(filepath.Join(s.rootfs,".agenthub-image-digest"));e!=nil||!st.Mode().IsRegular(){panic("RUNNER_ROOTFS_DIGEST_MARKER_MISSING")}
-	marker,_:=os.ReadFile(filepath.Join(s.rootfs,".agenthub-image-digest"));if strings.TrimSpace(string(marker))!=s.image{panic("RUNNER_ROOTFS_DIGEST_MISMATCH")}
+	marker,_:=os.ReadFile(filepath.Join(s.rootfs,".agenthub-image-digest"));if strings.TrimSpace(string(marker))!=s.image{panic("RUNNER_ROOTFS_DIGEST_MISMATCH")}; tree,e:=treeHash(s.rootfs);if e!=nil||tree!=s.rootfsHash{panic("RUNNER_ROOTFS_TREE_HASH_MISMATCH")}
 	if st,e:=os.Stat(s.runsc);e!=nil||st.Mode()&0111==0{panic("GVisor_RUNSC_REQUIRED")}; if _,e:=os.Stat("/sys/fs/cgroup/cgroup.controllers");e!=nil{panic("CGROUP_V2_REQUIRED")}; if out,e:=exec.Command(s.runsc,"--version").CombinedOutput();e!=nil{panic("GVisor_RUNSC_VERSION_CHECK_FAILED: "+string(out))}
 	if e:=os.MkdirAll(s.state,0700);e!=nil{panic(e)}; _=os.Chmod(s.state,0700)
 	entries,_:=os.ReadDir(s.state);for _,entry:=range entries{if !strings.HasSuffix(entry.Name(),".json"){continue};data,e:=os.ReadFile(filepath.Join(s.state,entry.Name()));if e!=nil{panic(e)};var rec Record;if e=json.Unmarshal(data,&rec);e!=nil{panic("RUNNER_STATE_CORRUPT")};if rec.State=="running"{rec.State="unknown";rec.UpdatedAt=time.Now().UTC().Format(time.RFC3339Nano);id:=strings.TrimSuffix(entry.Name(),".json");if e=s.persist(id,rec);e!=nil{panic(e)}};s.records[strings.TrimSuffix(entry.Name(),".json")]=rec}
