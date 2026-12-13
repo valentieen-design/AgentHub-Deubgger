@@ -168,6 +168,23 @@ async function executeDiagnostic(item: WorkItem): Promise<void> {
     }
   }
 
+  let supervision: Awaited<ReturnType<typeof superviseDiagnosticEvidence>> | null = null;
+  let supervisionError: string | null = null;
+  if (modelGateway) {
+    try {
+      supervision = await superviseDiagnosticEvidence({
+        runId: item.run_id,
+        sourceRevision: revision,
+        evidence: evidenceItems.map(({ adapter, dimension, check, outcome, sha256, limitations }) => ({
+          adapter, dimension, check, outcome, sha256, limitations
+        })),
+        gateway: modelGateway
+      });
+    } catch (error) {
+      supervisionError = error instanceof Error ? error.message.slice(0, 100) : 'SUPERVISION_FAILED';
+    }
+  }
+
   const outcome = evidenceItems.some((evidence) => evidence.outcome === 'failed') ? 'failed' : 'succeeded';
   const client = await pool.connect();
   try {
@@ -201,8 +218,28 @@ async function executeDiagnostic(item: WorkItem): Promise<void> {
       );
       dimensions.push({ dimension: evidence.dimension, outcome: evidence.outcome });
     }
+    if (supervision) {
+      const analysisDigest = createHash('sha256').update(JSON.stringify(supervision)).digest('hex');
+      const eventId = await appendEvent(client, item.tenant_id, item.run_id, 'agent.supervision.completed', {
+        model: supervision.model,
+        plan: supervision.plan,
+        outputs: supervision.outputs.map(({ taskId, agentId, output }) => ({ taskId, agentId, output }))
+      });
+      await client.query(
+        `INSERT INTO evidence_objects (tenant_id, run_id, kind, object_uri, sha256, metadata, payload)
+         VALUES ($1, $2, 'agent_analysis', $3, $4, $5::jsonb, $6::jsonb)`,
+        [item.tenant_id, item.run_id, `postgres://diagnostic_run_events/${eventId}`, analysisDigest,
+         JSON.stringify({ eventId, provider: supervision.model.provider, model: supervision.model.name, taskCount: supervision.outputs.length }),
+         JSON.stringify(supervision)]
+      );
+    } else {
+      await appendEvent(client, item.tenant_id, item.run_id,
+        supervisionError ? 'agent.supervision.failed' : 'agent.supervision.skipped',
+        { reason: supervisionError ?? 'MODEL_PROVIDER_NOT_CONFIGURED' });
+    }
     await appendEvent(client, item.tenant_id, item.run_id, 'diagnostic.completed', {
-      outcome, coverage: dimensions, sourceRevision: revision
+      outcome, coverage: dimensions, sourceRevision: revision,
+      agentSupervision: supervision ? 'completed' : supervisionError ? 'failed' : 'not_configured'
     });
     await client.query('COMMIT');
   } catch (error) {
