@@ -110,7 +110,7 @@ export async function cancelQueuedWorkForRun(
   const result = await client.query(
     `UPDATE work_items SET status = 'cancelled', lease_owner = NULL,
        lease_token = NULL, lease_expires_at = NULL, updated_at = now()
-     WHERE tenant_id = $1 AND run_id = $2 AND status IN ('queued','leased')`,
+     WHERE tenant_id = $1 AND run_id = $2 AND status = 'queued'`,
     [input.tenantId, input.runId],
   );
   return result.rowCount ?? 0;
