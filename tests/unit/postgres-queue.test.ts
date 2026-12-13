@@ -27,8 +27,7 @@ test('worker claim uses row locks and caps lease duration', async () => {
   const db = clientReturning([item]);
   const claimed = await claimWorkItem(db, { workerId: 'worker-a', leaseSeconds: 9999 });
   assert.equal(claimed?.id, 'job-1');
-  assert.match(db.calls[0].sql, /FOR UPDATE SKIP LOCKED/);
-  assert.match(db.calls[0].sql, /dead_letter/);
+  assert.match(db.calls[0].sql, /claim_fair_work_item/);
   assert.equal(db.calls[0].values[1], 900);
 });
 
@@ -57,4 +56,13 @@ test('run cancellation only cancels queued work and does not revoke an active wo
   assert.ok(db.calls[0].sql.includes('tenant_id = $1 AND run_id = $2'));
   assert.ok(db.calls[0].sql.includes("status = 'queued'"));
   assert.ok(!db.calls[0].sql.includes("status IN ('queued','leased')"));
+});
+
+test('worker claim delegates tenant fairness and concurrency enforcement to the database', async () => {
+  const item = { id: 'job-fair', tenant_id: 'tenant-a', run_id: 'run-a', kind: 'diagnostic_run' as const, payload: {}, attempts: 1, lease_token: 'token-fair' };
+  const db = clientReturning([item]);
+  const claimed = await claimWorkItem(db, { workerId: 'worker-fair', leaseSeconds: 60 });
+  assert.equal(claimed?.id, 'job-fair');
+  assert.match(db.calls[0].sql, /claim_fair_work_item/);
+  assert.deepEqual(db.calls[0].values, ['worker-fair', 60]);
 });

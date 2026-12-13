@@ -6,6 +6,8 @@ import {
   Get,
   Headers,
   NotFoundException,
+  HttpException,
+  HttpStatus,
   Param,
   Post,
   Req,
@@ -115,6 +117,24 @@ export class DiagnosticRunsController {
         [principal.tenantId, projectId, revision.trim()],
       );
       const run = created.rows[0];
+      const reservation = await client.query<{
+        allowed: boolean; reason: string; accepted_runs: number; run_limit: number | null;
+        queued_jobs: number; queue_limit: number; period_start: string;
+      }>(
+        'SELECT * FROM public.reserve_diagnostic_run_usage($1::uuid, $2::uuid)',
+        [principal.tenantId, run.id],
+      );
+      const entitlement = reservation.rows[0];
+      if (!entitlement?.allowed) {
+        throw new HttpException({
+          code: entitlement?.reason ?? 'TENANT_USAGE_RESERVATION_FAILED',
+          acceptedRuns: entitlement?.accepted_runs ?? 0,
+          monthlyLimit: entitlement?.run_limit ?? null,
+          queuedJobs: entitlement?.queued_jobs ?? null,
+          queueLimit: entitlement?.queue_limit ?? null,
+          periodStart: entitlement?.period_start ?? null,
+        }, HttpStatus.TOO_MANY_REQUESTS);
+      }
       await enqueueDiagnosticRun(client, { tenantId: principal.tenantId, runId: run.id, sourceRevision: run.source_revision, ...(typeof repositoryConnectionId === 'string' ? { repositoryConnectionId } : {}) });
       await client.query(
         'INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, decision, details) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)',
