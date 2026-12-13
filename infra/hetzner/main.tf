@@ -83,6 +83,8 @@ resource "hcloud_server" "runner" {
   user_data = <<-CLOUD_CONFIG
     #cloud-config
     timezone: UTC
+    bootcmd:
+      - sed -i 's|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources
     package_update: true
     package_upgrade: true
     packages:
