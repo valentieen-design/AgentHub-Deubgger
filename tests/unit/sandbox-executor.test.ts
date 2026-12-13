@@ -51,7 +51,7 @@ function validAttestation(): SandboxAttestation {
     stderrSha256: 'e'.repeat(64),
     sandboxProfile: 'agenthub-untrusted-v1',
     networkEgress: false,
-    readOnlyRootFilesystem: true,
+    readOnlyRootFilesystem: false,
     hostMounts: false,
     privileged: false,
     allCapabilitiesDropped: true
