@@ -60,7 +60,7 @@ jobs:
         with:
           terraform_version: 1.9.8
       - name: Check Terraform formatting
-        run: terraform fmt -check -recursive infra/hetzner
+        run: terraform fmt -check -diff -recursive infra/hetzner
       - name: Initialize provider without a backend
         run: terraform -chdir=infra/hetzner init -backend=false -input=false
       - name: Validate Hetzner infrastructure schema
