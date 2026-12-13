@@ -167,7 +167,7 @@ function verifyAttestation(signed: SignedAttestation, expected: SandboxExecution
   }
   if (attestation.approvalId !== expected.approvalId || attestation.resourceId !== expected.resourceId
     || attestation.executionDigest !== executionDigest
-    || typeof attestation.workerId !== 'string' || attestation.workerId.length < 1 || attestation.workerId.length > 128
+    || attestation.workerId !== expected.workerId
     || attestation.executionId !== expected.executionId || attestation.tenantId !== expected.tenantId
     || attestation.sourceRevision !== expected.sourceRevision
     || attestation.sourceBundleSha256 !== expected.sourceBundleSha256
