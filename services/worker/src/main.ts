@@ -22,6 +22,7 @@ import { inspectAccessibilitySemantics } from './accessibility-audit.js';
 import { createConfiguredModelGateway } from '@agenthub/agent-runtime/model-gateway';
 import { superviseDiagnosticEvidence } from './agent-supervision.js';
 import { executeApprovedSandbox, type SandboxExecutorConfig, type SandboxExecutionRequest } from './sandbox-executor.js';
+import { expiredSandboxDispatchTransition } from './recovery-policy.js';
 
 interface WorkItem {
   id: string;
@@ -91,6 +92,31 @@ async function claim(): Promise<WorkItem | null> {
             [record.execution_id,expired.tenant_id,[record.state],nextState,
               JSON.stringify({errorCode:'LEASE_EXPIRED_MAX_ATTEMPTS',workItemId:expired.id})]
           );
+        }
+      }
+      } else if (expired.kind === 'sandbox_execute') {
+        const dispatch = await client.query<{ execution_id: string; state: 'prepared' | 'dispatching' | 'unknown' | 'completed' | 'failed' }>(
+          'SELECT execution_id,state FROM sandbox_execution_dispatches WHERE tenant_id=$1 AND work_item_id=$2 FOR UPDATE',
+          [expired.tenant_id, expired.id]
+        );
+        const record = dispatch.rows[0];
+        if (record) {
+          const nextState = expiredSandboxDispatchTransition(record.state);
+          if (nextState) {
+            await client.query(
+              `SELECT public.transition_sandbox_dispatch(
+                $1::uuid,$2::uuid,$3::text[],$4::text,$5::jsonb
+              )`,
+              [record.execution_id, expired.tenant_id, [record.state], nextState,
+                JSON.stringify({
+                  errorCode: 'LEASE_EXPIRED_MAX_ATTEMPTS',
+                  workItemId: expired.id,
+                  recovery: nextState === 'unknown'
+                    ? 'Remote execution may have started; outcome requires status reconciliation.'
+                    : 'Dispatch never began; safe to mark failed.'
+                })]
+            );
+          }
         }
       }
       await appendEvent(client, expired.tenant_id, expired.run_id, 'worker.dead_letter', {
