@@ -7,7 +7,7 @@ This document supersedes older milestone wording where it conflicts with the cur
 
 ## Verified repository baseline
 
-The latest completed validation for commit `f6292bbb4133d6c13704c0f256b87fdf19c16af9` is GitHub Actions CI run [#593](https://github.com/valentieen-design/AgentHub-Deubgger/actions/runs/49139011447). The run completed successfully. Its job completed typecheck, unit tests, all PostgreSQL migrations against ephemeral PostgreSQL 16, approval/RLS integration checks, and production build.
+The latest completed validation for commit `f323b47d5edfd6ed93878ec7a7183a8d1b9ced39` is GitHub Actions CI run [#650](https://github.com/valentieen-design/AgentHub-Deubgger/actions/runs/49139785808). It passed typecheck, 111 unit tests, migrations 0001–0011 against ephemeral PostgreSQL 16, approval/RLS and dispatch-reconciliation integration checks, and the production build. The run completed successfully. Its job completed typecheck, unit tests, all PostgreSQL migrations against ephemeral PostgreSQL 16, approval/RLS integration checks, and production build.
 
 The repository currently contains:
 - Tenant-scoped API and console vertical slices for projects, repository connections, diagnostic runs, events, evidence metadata, governance approvals, operations and agent catalog.
@@ -53,16 +53,6 @@ Remaining before production:
 - Prevent duplicate evidence and duplicate lifecycle events through unique execution/event keys.
 
 The database-backed ledger does not replace the separate hardened microVM runner or its independent security acceptance.
-
-Implement a dedicated execution-dispatch record/state machine before production use:
-- Persist immutable execution UUID, tenant, approval, source bundle digest, image digest, operation, limits and canonical request digest before dispatch.
-- Record transitions such as `prepared`, `approval_consumed`, `dispatching`, `accepted`, `completed`, `failed`, `unknown`, and `reconciled` with monotonic transition rules.
-- Commit dispatch intent and queue work in one database transaction.
-- On timeout or lost response, query the runner by the same execution UUID; never create a new UUID or consume a new approval merely to retry an uncertain dispatch.
-- Persist the runner's durable receipt before accepting completion. Verify the returned attestation against the original immutable request.
-- Reconcile stale `dispatching` and `unknown` records with bounded backoff, leases and operator-visible terminal states.
-- Prevent duplicate evidence and duplicate lifecycle events through unique execution/event keys.
-- Test crash points before approval consumption, after consumption, before network dispatch, after runner acceptance, after runner completion and before local persistence.
 
 ### 3. Approved repository mutation and patch execution
 
