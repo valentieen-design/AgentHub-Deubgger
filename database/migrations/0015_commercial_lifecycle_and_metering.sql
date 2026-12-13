@@ -114,7 +114,7 @@ DECLARE
   v_total numeric(30,6);
 BEGIN
   IF p_tenant_id IS NULL OR p_quantity IS NULL OR p_quantity <= 0
-     OR p_meter_code NOT IN ('model_input_tokens','model_output_tokens','compute_seconds',
+     OR p_meter_code IS NULL OR p_meter_code NOT IN ('model_input_tokens','model_output_tokens','compute_seconds',
        'sandbox_seconds','storage_byte_hours','egress_bytes','api_requests')
      OR p_source IS NULL OR length(trim(p_source))=0 OR length(p_source)>100
      OR p_source_reference IS NULL OR length(trim(p_source_reference))=0 OR length(p_source_reference)>300
