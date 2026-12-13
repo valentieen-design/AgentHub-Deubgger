@@ -37,3 +37,11 @@ func TestArchiveExtractsRegularFilesOnly(t *testing.T) {
   out:=filepath.Join(dir,"out");if e=extractTarGz(archive,out,1024);e!=nil{t.Fatal(e)}
   got,e:=os.ReadFile(filepath.Join(out,"src/main.go"));if e!=nil||string(got)!="source"{t.Fatalf("unexpected extraction: %q %v",got,e)}
 }
+
+func TestRootfsTreeHashDetectsContentChanges(t *testing.T) {
+  root:=t.TempDir(); file:=filepath.Join(root,"entrypoint"); if e:=os.WriteFile(file,[]byte("trusted"),0500);e!=nil{t.Fatal(e)}
+  one,e:=treeHash(root);if e!=nil{t.Fatal(e)};two,e:=treeHash(root);if e!=nil{t.Fatal(e)}
+  if one!=two{t.Fatal("rootfs hash is not deterministic")}
+  if e=os.WriteFile(file,[]byte("modified"),0500);e!=nil{t.Fatal(e)}
+  three,e:=treeHash(root);if e!=nil{t.Fatal(e)};if one==three{t.Fatal("rootfs hash did not detect modification")}
+}
