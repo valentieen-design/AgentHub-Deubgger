@@ -103,6 +103,32 @@ export class DiagnosticRunsController {
     });
   }
 
+  @Get(':runId/events')
+  async events(
+    @Req() request: AuthenticatedRequest,
+    @Param('projectId') projectId: string,
+    @Param('runId') runId: string,
+  ) {
+    const principal = this.principal(request);
+    this.assertUuid(projectId, 'INVALID_PROJECT_ID');
+    this.assertUuid(runId, 'INVALID_RUN_ID');
+    return this.database.withTenant(principal, async (client) => {
+      const run = await client.query(
+        'SELECT id FROM diagnostic_runs WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
+        [principal.tenantId, projectId, runId],
+      );
+      if (!run.rowCount) throw new NotFoundException('DIAGNOSTIC_RUN_NOT_FOUND');
+      const result = await client.query(
+        `SELECT id, event_type, schema_version, payload, occurred_at
+         FROM diagnostic_run_events
+         WHERE tenant_id = $1 AND run_id = $2
+         ORDER BY occurred_at ASC, id ASC LIMIT 500`,
+        [principal.tenantId, runId],
+      );
+      return { events: result.rows };
+    });
+  }
+
   @Get(':runId')
   async getOne(
     @Req() request: AuthenticatedRequest,
