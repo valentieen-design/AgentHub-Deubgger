@@ -20,7 +20,7 @@ The worker sends `GET /v1/executions/:executionId?tenantId=:tenantId` over HTTPS
 
 The runner must reject duplicate execution IDs with a different request digest. Repeated identical requests must return the original execution result and attestation. It must verify the downloaded bundle digest before extraction or execution. The authenticated `GET /v1/executions/:executionId?tenantId=:tenantId` endpoint returns tenant-scoped `running`, `unknown` or `completed` state; the worker checks it before retrying and reuses a completed attestation without redispatch.
 
-The artifact download is performed by a trusted runner control-plane component using a strict host allowlist. The untrusted execution namespace must have no network egress, including DNS. Do not expose artifact credentials to the job container.
+The artifact download is performed by a trusted runner control-plane component using a strict host allowlist. The untrusted execution namespace must have no network egress, including DNS. The daemon invokes gVisor with the explicit `--network=none` runtime flag for every execution; do not rely only on an OCI network namespace. Do not expose artifact credentials to the job container.
 
 ## Mandatory isolation profile
 
@@ -87,7 +87,7 @@ Before production enablement, test network/DNS denial, namespaces, seccomp, priv
 
 ## Implemented daemon and service manager
 
-`main.go` is the Go HTTP daemon. It requires root on a dedicated Linux runner VM, gVisor `runsc`, cgroup v2 and kernel seccomp. It provisions a size-limited per-job tmpfs, copies the pre-provisioned image into it, seals the image paths, stages the verified archive into a guest-owned writable workspace, and runs only the image's fixed operation entrypoint. The disposable rootfs is writable at the OCI layer to support build/test tools; the image paths are read-only by permissions and only the workspace is guest-writable. Attestation accurately reports `readOnlyRootFilesystem=false`. No host bind mounts are configured.
+`main.go` is the Go HTTP daemon. It requires root on a dedicated Linux runner VM, gVisor `runsc`, cgroup v2 and kernel seccomp. It provisions a size-limited per-job tmpfs, copies the pre-provisioned image into it, seals the image paths, stages the verified archive into a guest-owned writable workspace, and runs only the image's fixed operation entrypoint with gVisor `--network=none`. The disposable rootfs is writable at the OCI layer to support build/test tools; the image paths are read-only by permissions and only the workspace is guest-writable. Attestation accurately reports `readOnlyRootFilesystem=false`. No host bind mounts are configured.
 
 A systemd unit is provided at `agenthub-runner.service`. Install the binary at `/opt/agenthub-runner/bin/agenthub-runner`, install the unit under `/etc/systemd/system/`, provision `/etc/agenthub-runner/runner.env` with root-only permissions, and create the state directory owned by root. The default listener is loopback; expose it only through a private TLS reverse proxy and firewall rules. The unit grants a bounded set of host capabilities because tmpfs mounts and gVisor namespace/cgroup setup require a privileged dedicated host. Do not deploy this unit on a shared application host.
 
