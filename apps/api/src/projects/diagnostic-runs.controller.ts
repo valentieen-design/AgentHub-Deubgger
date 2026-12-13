@@ -48,7 +48,12 @@ export class DiagnosticRunsController {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       throw new BadRequestException('INVALID_DIAGNOSTIC_RUN_BODY');
     }
-    const revision = (body as Record<string, unknown>).sourceRevision;
+    const runInput = body as Record<string, unknown>;
+    const revision = runInput.sourceRevision;
+    const repositoryConnectionId = runInput.repositoryConnectionId;
+    if (repositoryConnectionId !== undefined && (typeof repositoryConnectionId !== 'string' || !UUID.test(repositoryConnectionId))) {
+      throw new BadRequestException('INVALID_REPOSITORY_CONNECTION_ID');
+    }
     if (typeof revision !== 'string' || revision.trim().length < 7 || revision.trim().length > 128) {
       throw new BadRequestException('SOURCE_REVISION_REQUIRED');
     }
@@ -60,15 +65,23 @@ export class DiagnosticRunsController {
       const project = await client.query('SELECT id FROM projects WHERE tenant_id = $1 AND id = $2', [principal.tenantId, projectId]);
       if (!project.rowCount) throw new NotFoundException('PROJECT_NOT_FOUND');
 
+      if (repositoryConnectionId) {
+        const repository = await client.query(
+          'SELECT id FROM repository_connections WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
+          [principal.tenantId, projectId, repositoryConnectionId],
+        );
+        if (!repository.rowCount) throw new NotFoundException('REPOSITORY_CONNECTION_NOT_FOUND');
+      }
+
       const created = await client.query(
         "INSERT INTO diagnostic_runs (tenant_id, project_id, source_revision, status, policy_version) VALUES ($1, $2, $3, 'queued', 'baseline-v1') RETURNING id, project_id, source_revision, status, attempt, policy_version, created_at, updated_at",
         [principal.tenantId, projectId, revision.trim()],
       );
       const run = created.rows[0];
-      await enqueueDiagnosticRun(client, { tenantId: principal.tenantId, runId: run.id, sourceRevision: run.source_revision });
+      await enqueueDiagnosticRun(client, { tenantId: principal.tenantId, runId: run.id, sourceRevision: run.source_revision, repositoryConnectionId: repositoryConnectionId as string | undefined });
       await client.query(
         'INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, decision, details) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)',
-        [principal.tenantId, membership.userId, 'diagnostic_run.create', 'diagnostic_run', run.id, 'allowed', JSON.stringify({ projectId, sourceRevision: run.source_revision })],
+        [principal.tenantId, membership.userId, 'diagnostic_run.create', 'diagnostic_run', run.id, 'allowed', JSON.stringify({ projectId, sourceRevision: run.source_revision, repositoryConnectionId: repositoryConnectionId ?? null })],
       );
       return { run };
     });
