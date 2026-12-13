@@ -182,7 +182,7 @@ export async function applyApprovedRepositoryPatch(input: ApprovedRepositoryPatc
       || file.path.startsWith('/') || file.path.includes('\\') || file.path.includes(':')
       || segments.some(part => !part || part === '.' || part === '..' || forbidden.has(part.toLowerCase()) || part.toLowerCase().startsWith('.env.'))
       || !allowedExtensions.some(extension => lowerPath.endsWith(extension))
-      || file.content.includes('\\0')) throw new Error('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
+      || file.content.includes('\0')) throw new Error('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
     if (seen.has(file.path)) throw new Error('PATCH_DUPLICATE_FILE_PATH');
     seen.add(file.path);
     totalBytes += Buffer.byteLength(file.content, 'utf8');
