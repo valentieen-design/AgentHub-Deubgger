@@ -60,6 +60,15 @@ const IMPLEMENTED: Partial<Record<DiagnosticDimension, {
       'Cleanup in another module or framework lifecycle may not be recognised; findings require human review.'
     ]
   },
+  D8_BINARY_ABI: {
+    id: 'binary-format-header-inspector',
+    requiredTools: ['bounded-github-binary-blob-retrieval'],
+    evidenceTypes: ['binary_format', 'architecture_metadata', 'bitness', 'endianness'],
+    limitations: [
+      'Experimental ELF, PE, Mach-O and WebAssembly header inspection only; no disassembly, symbols, relocations, ABI compatibility or instruction analysis.',
+      'Binary files are not executed; only bounded artifacts from the pinned revision are inspected.'
+    ]
+  },
   D10_CRYPTOGRAPHY: {
     id: 'static-cryptography-pattern-audit',
     requiredTools: ['bounded-source-retrieval', 'cryptographic-pattern-rules'],
