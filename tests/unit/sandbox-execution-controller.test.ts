@@ -50,14 +50,14 @@ test('sandbox execution enqueue binds the run, approved grant, pinned source and
   assert.match(result.execution.id, /^[0-9a-f-]{36}$/i);
   assert.equal(result.execution.status, 'queued');
   assert.deepEqual(calls[0]?.values, [tenantId, projectId, runId]);
-  assert.deepEqual(calls[1]?.values, [tenantId, approvalId, 'run:' + runId]);
+  assert.deepEqual(calls[1]?.values, [tenantId, approvalId, run:' + runId + ':bundle:' + 'b'.repeat(64) + ':operation:test]);
   const queue = calls.find((call) => call.sql.includes('INSERT INTO work_items'));
   assert.ok(queue);
   const payload = JSON.parse(String(queue.values[2]));
   assert.equal(payload.approvalId, approvalId);
   assert.equal(payload.executionId, result.execution.id);
   assert.equal(payload.sourceRevision, 'a'.repeat(40));
-  assert.equal(payload.resourceId, 'run:' + runId);
+  assert.equal(payload.resourceId, 'run:' + runId + ':bundle:' + 'b'.repeat(64) + ':operation:test');
   assert.equal(payload.operation, 'test');
   assert.ok(calls.some((call) => call.sql.includes('sandbox.execution.requested')));
 });
