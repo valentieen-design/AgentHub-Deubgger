@@ -42,14 +42,25 @@ async function claim(): Promise<WorkItem | null> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const exhausted = await client.query<{ id: string; tenant_id: string; run_id: string }>(
+      `UPDATE work_items SET status = 'dead_letter', lease_owner = NULL, lease_token = NULL,
+         lease_expires_at = NULL, last_error_code = COALESCE(last_error_code, 'LEASE_EXPIRED_MAX_ATTEMPTS'),
+         updated_at = now()
+       WHERE status = 'leased' AND lease_expires_at < now() AND attempts >= max_attempts
+       RETURNING id, tenant_id, run_id`
+    );
+    for (const expired of exhausted.rows) {
+      await client.query(
+        `UPDATE diagnostic_runs SET status = 'failed', updated_at = now()
+         WHERE tenant_id = $1 AND id = $2 AND status IN ('queued','running')`,
+        [expired.tenant_id, expired.run_id]
+      );
+      await appendEvent(client, expired.tenant_id, expired.run_id, 'worker.dead_letter', {
+        workItemId: expired.id, reason: 'LEASE_EXPIRED_MAX_ATTEMPTS'
+      });
+    }
     const result = await client.query<WorkItem>(
-      `WITH exhausted AS (
-         UPDATE work_items SET status = 'dead_letter', lease_owner = NULL, lease_token = NULL,
-           lease_expires_at = NULL, last_error_code = COALESCE(last_error_code, 'LEASE_EXPIRED_MAX_ATTEMPTS'),
-           updated_at = now()
-         WHERE status = 'leased' AND lease_expires_at < now() AND attempts >= max_attempts
-         RETURNING id
-       ), candidate AS (
+      `WITH candidate AS (
          SELECT id FROM work_items
          WHERE (status = 'queued' AND available_at <= now())
             OR (status = 'leased' AND lease_expires_at < now() AND attempts < max_attempts)
