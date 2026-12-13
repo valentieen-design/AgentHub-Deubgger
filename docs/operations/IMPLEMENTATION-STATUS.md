@@ -12,6 +12,7 @@
 - PostgreSQL row-level security policies for tenant-owned records.
 - Typed run-event and diagnostic contracts.
 - Sixteen specialist role definitions exposed through an authenticated tenant agent-catalog API and a responsive console directory. The UI explicitly marks each role as defined/not connected; these are not executing agents.
+- Bounded supervisor runtime foundation: configured model gateway can generate a versioned specialist task DAG; plans are validated for allowed agent IDs, task/output budgets, dependency integrity and cycles; execution requires explicit server-registered specialist handlers and proceeds in dependency order with abort-signal deadlines. The runtime does not grant tools, credentials, shell access, repository writes or deployment authority. It is covered by unit tests but is not yet connected to the API run lifecycle, durable queue, worker or console.
 - Provider-neutral model gateway foundation with bounded message/context/token validation and an OpenAI-compatible chat-completions adapter. Provider URLs require HTTPS except loopback development, API keys remain server-side, provider error bodies are suppressed, and the adapter has unit coverage. It is not yet wired into agent orchestration or the console.
 - D1–D12 capability registry contract; only D1 repository inventory, D2 TypeScript/JavaScript syntax parsing and D3 root package-manifest inspection have initial worker adapters. D4–D12 remain unimplemented and all dimensions require broader conformance tests.
 - Workflow run state machine.
