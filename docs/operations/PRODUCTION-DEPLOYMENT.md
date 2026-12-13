@@ -33,7 +33,7 @@ Do not declare production ready until all gates are evidenced:
 - **Identity:** valid OIDC token accepted; wrong issuer, audience, signature, expiry and missing tenant claim rejected; tenant/user membership provisioned through an approved process.
 - **Tenant isolation:** cross-tenant reads and writes fail at API and database boundaries; worker's table grants are limited to its required tables; no API credential is present in worker environment.
 - **GitHub:** installation token issuance works; pinned SHA is enforced; repository reads stay within installation permissions; no repository scripts are executed.
-- **Queue lifecycle:** create a diagnostic run; verify atomic queue insertion, claim, lease renewal, execution, evidence persistence, completion event, tenant-scoped evidence retrieval, cancellation, retry and dead-letter behavior.
+- **Queue lifecycle:** create a diagnostic run; verify atomic queue insertion, claim, lease renewal, execution, evidence persistence, completion event, tenant-scoped evidence retrieval, cancellation, retry and dead-letter behavior. Verify SSE delivery, Last-Event-ID resume, disconnect cleanup, proxy timeouts and reconnect behavior under concurrent clients.
 - **Model provider:** when enabled, verify bounded specialist execution, timeout and provider failure handling, no secret leakage, cost ceilings and deterministic diagnostic outcome independence.
 - **Web console:** sign-in, callback, session renewal/expiry, API requests, project creation, repository connection and diagnostic timeline all work against deployed URLs.
 - **Reliability:** restart API and worker during queued and leased jobs; verify no duplicate completion and safe retry; test database interruption and recovery.
@@ -60,3 +60,7 @@ The current worker executes bounded static checks against the pinned Git commit:
 These checks are advisory where indicated and include explicit limitations in their evidence. They do not run project code, install dependencies, contact registries or replace dedicated scanners and browser/assistive-technology testing.
 
 Evidence payload retrieval verifies the SHA-256 digest of the exact stored serialized payload. This detects accidental or partial payload corruption relative to the separately stored digest. It is not a cryptographic signature, external attestation or protection against an attacker able to alter both payload and digest in the database.
+
+
+## Diagnostic event streaming
+The API exposes polling-backed SSE at `/projects/:projectId/runs/:runId/stream`. The endpoint requires the normal OIDC guard and tenant membership. It verifies the run and optional `Last-Event-ID` cursor before opening the stream. Polling is bounded to 100 events per query and a 250 ms–30 s interval range (default 1 s). Validate proxy idle timeouts, reconnect behavior, concurrent connection limits and query load before production use. This is not a database changefeed and may have polling latency.
