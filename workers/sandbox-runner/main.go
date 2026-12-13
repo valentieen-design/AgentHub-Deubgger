@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -146,6 +147,19 @@ func (s *Server) validate(r Request) error {
 	if r.ResourceID==""||len(r.ResourceID)>256{return errors.New("RESOURCE_INVALID")}; i:=r.Isolation; if i.Profile!="agenthub-untrusted-v1"||i.NetworkEgress||i.ReadOnlyRootFilesystem||i.HostMounts||i.Privileged||!i.AllCapabilitiesDropped{return errors.New("ISOLATION_PROFILE_MISMATCH")}
 	return nil
 }
+func cleanupStaleJobs(state string) error {
+  entries,e:=os.ReadDir(state);if e!=nil{return e}
+  for _,entry:=range entries {
+    name:=entry.Name(); path:=filepath.Join(state,name)
+    if entry.IsDir()&&strings.HasPrefix(name,"job-") {
+      _=syscall.Unmount(filepath.Join(path,"rootfs"),syscall.MNT_DETACH)
+      if e=os.RemoveAll(path);e!=nil{return e}
+    } else if strings.HasSuffix(name,".tmp") {
+      if e=os.Remove(path);e!=nil&&!os.IsNotExist(e){return e}
+    }
+  }
+  return nil
+}
 func (s *Server) persist(id string, rec Record) error {
 	b,e:=json.Marshal(rec); if e!=nil{return e}; tmp:=filepath.Join(s.state,id+".tmp"); dst:=filepath.Join(s.state,id+".json")
 	f,e:=os.OpenFile(tmp,os.O_CREATE|os.O_TRUNC|os.O_WRONLY,0600); if e!=nil{return e}; if _,e=f.Write(b); e!=nil{f.Close();return e}; if e=f.Sync(); e!=nil{f.Close();return e}; if e=f.Close(); e!=nil{return e}; return os.Rename(tmp,dst)
@@ -211,5 +225,5 @@ func main() {
 	mux:=http.NewServeMux();mux.HandleFunc("/v1/executions",s.handler)
 	addr:=get("RUNNER_LISTEN_ADDR","127.0.0.1:8443"); bindHost,_,bindErr:=net.SplitHostPort(addr); if bindErr!=nil{panic("RUNNER_LISTEN_ADDR_INVALID")}; bindIP:=net.ParseIP(bindHost); if bindHost!="localhost"&&(bindIP==nil||!bindIP.IsLoopback()){panic("RUNNER_MUST_BIND_LOOPBACK_BEHIND_PRIVATE_TLS_PROXY")}
 	server:=&http.Server{Addr:addr,Handler:mux,ReadHeaderTimeout:5*time.Second,ReadTimeout:15*time.Second,WriteTimeout:950*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16*1024}
-	if e:=server.ListenAndServe();e!=nil&&e!=http.ErrServerClosed{panic(e)}
+	signalChannel:=make(chan os.Signal,1); signal.Notify(signalChannel,syscall.SIGINT,syscall.SIGTERM); go func(){<-signalChannel; shutdown,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel();if e:=server.Shutdown(shutdown);e!=nil{_=server.Close()}}()\n\tif e:=server.ListenAndServe();e!=nil&&e!=http.ErrServerClosed{panic(e)}
 }
