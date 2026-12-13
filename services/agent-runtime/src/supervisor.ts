@@ -1,4 +1,4 @@
-import { SPECIALIST_AGENTS } from '../agents/registry.js';
+import { SPECIALIST_AGENTS } from './agents/registry.js';
 import type { ModelGateway } from './model-gateway.js';
 
 export interface SupervisorTask {
