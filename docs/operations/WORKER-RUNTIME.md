@@ -4,7 +4,7 @@
 
 The worker is a separate execution-plane process. It polls the PostgreSQL work queue, claims one job at a time with `FOR UPDATE SKIP LOCKED`, changes the run to `running`, emits durable lifecycle events, executes a registered deterministic adapter, stores a digest-backed evidence record, and completes the job only while its lease token remains valid.
 
-The initial adapter is deliberately narrow: D1 source/revision metadata validation. It checks reference syntax. It does **not** clone a repository, inspect source files, compile code, run tests, or establish that the referenced revision exists. The emitted evidence records these limitations. Do not describe this adapter as full source debugging.
+The initial adapter is deliberately narrow: D1 source/revision metadata validation. The API can now register a GitHub repository against a project and pin a diagnostic run to that connection; repository fetching is the next adapter milestone. It checks reference syntax. It does **not** clone a repository, inspect source files, compile code, run tests, or establish that the referenced revision exists. The emitted evidence records these limitations. Do not describe this adapter as full source debugging.
 
 ## Database identity
 
@@ -17,6 +17,7 @@ CREATE ROLE agenthub_worker LOGIN BYPASSRLS;
 GRANT CONNECT ON DATABASE agenthub TO agenthub_worker;
 GRANT USAGE ON SCHEMA public TO agenthub_worker;
 GRANT SELECT, UPDATE ON work_items, diagnostic_runs TO agenthub_worker;
+GRANT SELECT ON repository_connections TO agenthub_worker;
 GRANT SELECT, INSERT ON diagnostic_run_events TO agenthub_worker;
 GRANT INSERT ON evidence_objects TO agenthub_worker;
 ```
@@ -25,7 +26,7 @@ The worker role must receive no grants on users, memberships, projects, reposito
 
 ## Configuration
 
-Set `WORKER_DATABASE_URL` to the dedicated worker connection string. Optional settings:
+Set `WORKER_DATABASE_URL` to the dedicated worker connection string. Configure GitHub App ID/private-key material through the worker's secret provider before enabling repository fetch; the current worker does not yet consume repository installation references. Optional settings:
 
 - `WORKER_ID`: stable worker identity; defaults to host, process and random suffix.
 - `WORKER_POLL_INTERVAL_MS`: idle polling interval; defaults to 1000.
