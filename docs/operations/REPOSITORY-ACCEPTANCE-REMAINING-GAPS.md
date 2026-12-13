@@ -7,7 +7,7 @@ This document supersedes older milestone wording where it conflicts with the cur
 
 ## Verified repository baseline
 
-The latest completed validation is GitHub Actions CI run [#893](https://github.com/valentieen-design/AgentHub-Deubgger/actions/runs/49145313329) on commit `6f8575cb8db268b29fc8d864234af1c8d097c6ba`. It passed TypeScript typecheck, 135 unit tests, migrations 0001–0012 against ephemeral PostgreSQL 16, approval/RLS/patch-ledger integration checks and the production build.
+The latest completed validation is GitHub Actions CI run [#897](https://github.com/valentieen-design/AgentHub-Deubgger/actions/runs/49145540187) on commit `808fbd5638cbfc1b2e97773736d96023aef4a086`. It passed TypeScript typecheck, 135 unit tests, migrations 0001–0012 against ephemeral PostgreSQL 16, approval/RLS/patch-ledger integration checks and the production build.
 
 The repository currently contains:
 - Tenant-scoped API and console vertical slices for projects, repository connections, diagnostic runs, events, evidence metadata, governance approvals, operations and agent catalog.
@@ -61,7 +61,7 @@ The database-backed ledger does not replace the separate hardened microVM runner
 Remaining before production:
 - Verify GitHub App permission configuration and installation scope with a real test installation.
 - Enforce protected-branch and ruleset policy; verify branch creation is allowed without default-branch write.
-- Add independent patch review/verification and console review workflow before any merge.
+- Add independent patch verification and protected-branch/ruleset checks before any merge.
 - Test approval races, expiry, tenant mismatch, repository mismatch, stale base SHA, changed patch digest, API timeout, duplicate dispatch and remote branch recovery against a dedicated test repository.
 
 Before adding mutation:
