@@ -69,3 +69,12 @@ Do not expose planned capabilities as available product features until implement
 - D5–D8 worker integrations and tests passed CI run #421 on commit `d8ebf256ba0059f4464ee1383874d02033741eb1`: typecheck, unit tests and production build all succeeded. See [CI run](https://github.com/valentieen-design/AgentHub-Deubgger/actions/runs/49062270102).
 - Added migration `0007_evidence_integrity.sql` and worker/API support for retaining the exact serialized evidence payload plus a SHA-256 digest. The evidence detail endpoint recalculates the digest and reports whether it matches. This detects payload corruption relative to the stored digest; it is not a digital signature or protection against a privileged database attacker.
 - D9–D12, sandbox execution, approval-grant consumption, APEX modality runners, MAML, external object storage, cryptographic signing, streaming, live infrastructure and full end-to-end/security/load/DR acceptance remain outstanding.
+
+
+## Streaming milestone (2026-12-13)
+- Added an authenticated server-sent events endpoint for diagnostic run timelines at `GET /projects/:projectId/runs/:runId/stream`.
+- Streams are tenant/project/run scoped, use the `Last-Event-ID` header for resume, order events by occurrence timestamp and UUID, and poll with bounded intervals and batches.
+- Transient polling errors are retried on the next interval. Stream subscriptions stop polling when the client disconnects.
+- Added unit tests for ordered delivery, cursor advancement and transient database errors.
+- CI run #434 passed at commit `e2953a14a6e6b5e45a7bf104ed89591e802eb911`: typecheck, unit tests and production build succeeded.
+- This is polling-backed SSE, not database push/CDC. Production proxy timeout, reconnect, concurrency and load behavior still require live acceptance testing.
