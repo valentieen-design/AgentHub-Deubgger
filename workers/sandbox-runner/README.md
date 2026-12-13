@@ -26,7 +26,7 @@ The artifact download is performed by a trusted runner control-plane component u
 
 The runner must enforce all of the following before it reports success:
 - dedicated disposable microVM or an equivalently hardened isolation boundary; do not treat a plain shared-host process as an acceptable sandbox;
-- immutable, digest-pinned runtime image and read-only root filesystem;
+- immutable, digest-pinned runtime image copied into a per-job tmpfs root filesystem; image paths are sealed read-only and only the guest-owned workspace is writable;
 - no host mounts, host PID/IPC/network namespaces, host devices, Docker/container runtime socket or host credentials;
 - unprivileged UID/GID, no-new-privileges, all Linux capabilities dropped, seccomp and mandatory-access-control profile;
 - no network egress from the execution namespace;
