@@ -244,6 +244,14 @@ try {
   )));
   assert.deepEqual(recoveryTransitions.map(result => result.rows[0].changed).sort(),[false,true],
     'concurrent reconcilers must produce exactly one state transition');
+  const queueClosure=await pool.query(
+    `UPDATE work_items SET status='completed',last_error_code=NULL,updated_at=now()
+     WHERE id=$1 AND tenant_id=$2 AND status IN ('queued','dead_letter')`,
+    [recoveryWorkItemId,tenantId]
+  );
+  assert.equal(queueClosure.rowCount,1,'recovered remote success must close the exhausted queue item');
+  const closedQueue=await pool.query('SELECT status FROM work_items WHERE id=$1',[recoveryWorkItemId]);
+  assert.equal(closedQueue.rows[0].status,'completed','queue and execution ledger must converge');
   const evidenceValues=[tenantId,dispatchRunId,'agenthub://sandbox-executions/'+recoveryExecutionId,recoveryDigest,
     JSON.stringify({executionId:recoveryExecutionId}),evidencePayload,evidencePayload,recoveryDigest];
   const evidenceInsert=`INSERT INTO evidence_objects
