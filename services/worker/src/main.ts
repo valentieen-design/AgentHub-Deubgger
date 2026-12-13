@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import { hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
