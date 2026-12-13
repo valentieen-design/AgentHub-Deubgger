@@ -76,3 +76,10 @@ The worker adapter requires:
 These values are intentionally not read from user-controlled job payloads. They are loaded from the worker process environment, which must be populated only by its secret/configuration provider.
 
 Before enabling the endpoint, prove from the runner itself: isolation profile enforcement, egress denial, resource exhaustion handling, process-tree termination, idempotency under duplicate requests, cleanup after crashes, digest mismatch rejection, attestation key rotation, host escape resistance, and cross-tenant request isolation. A worker-side attestation check cannot prove that the runner told the truth; production acceptance requires independent runner security review and live adversarial tests.
+
+
+## Runner daemon implementation status
+
+A daemon implementation is being added under this directory. The required runtime is gVisor `runsc`; it must be installed and independently verified on a dedicated Linux host. The daemon must never fall back to host execution. The rootfs is provisioned offline, digest-pinned, and contains fixed entrypoints at `/opt/agenthub/entrypoints/{test,build,lint}`. Requests cannot choose an executable, shell command, arguments, image, environment or mounts.
+
+Before production enablement, test network/DNS denial, namespaces, seccomp, privilege escalation, host filesystem visibility, process-tree kill, cgroup quotas, disk/output exhaustion, archive traversal and links, SSRF/redirects, concurrent idempotency, crash recovery, key rotation and cross-tenant isolation on the exact host/kernel/runsc/rootfs build. Obtain an independent security review. HMAC attestation authenticates the daemon's statement; it does not prove the kernel or hypervisor is vulnerability-free.
