@@ -187,7 +187,7 @@ func (s *Server) persist(id string, rec Record) error {
 }
 func (s *Server) run(ctx context.Context,r Request)(Response,error) {
 	job,err:=os.MkdirTemp(s.state,"job-"); if err!=nil{return Response{},err}; defer os.RemoveAll(job)
-	root:=filepath.Join(job,"rootfs"); if err=os.Mkdir(root,0700); err!=nil{return Response{},err}; if err=copyTree(s.rootfs,root); err!=nil{return Response{},err}
+	root:=filepath.Join(job,"rootfs"); if err=os.Mkdir(root,0700); err!=nil{return Response{},err}; if err=syscall.Mount("tmpfs",root,"tmpfs",syscall.MS_NODEV|syscall.MS_NOSUID,fmt.Sprintf("size=%dm,mode=0700",r.Limits.DiskMiB)); err!=nil{return Response{},errors.New("PRIVATE_JOB_TMPFS_REQUIRED")}; defer syscall.Unmount(root,syscall.MNT_DETACH); if err=copyTree(s.rootfs,root); err!=nil{return Response{},err}
 	bundle:=filepath.Join(job,"source.tgz"); if err=s.download(ctx,r.SourceBundleURL,r.SourceBundleSHA256,bundle); err!=nil{return Response{},err}
 	workspace:=filepath.Join(root,"workspace"); if err=os.MkdirAll(workspace,0700); err!=nil{return Response{},err}; if err=extractTarGz(bundle,workspace,int64(r.Limits.DiskMiB)*1024*1024); err!=nil{return Response{},err}
 	entry:=map[string]string{"test":"/opt/agenthub/entrypoints/test","build":"/opt/agenthub/entrypoints/build","lint":"/opt/agenthub/entrypoints/lint"}[r.Operation]
