@@ -47,3 +47,38 @@
 .project-id{font:9px 'DM Mono';color:var(--muted2)}
 .project-status{font:8px 'DM Mono';color:var(--mint);border:1px solid #315e50;border-radius:4px;padding:4px 6px}
 @media(max-width:760px){.projects-toolbar{align-items:flex-start;flex-direction:column}.projects-actions{width:100%}.projects-actions button{flex:1}.identity-button{display:none}.identity-strip{flex-wrap:wrap}.identity-strip small{width:100%;margin-left:14px}.project-id{display:none}.project-row{padding:12px}}
+
+
+.project-open{margin-left:10px;background:#13251f;border:1px solid #315e50;color:var(--mint);border-radius:6px;padding:7px 10px;font-size:9px;white-space:nowrap}
+.project-open:hover{background:#1a382f}
+.project-operations{display:grid;gap:16px}
+.project-operations-head{padding-bottom:15px;border-bottom:1px solid var(--line)}
+.back-link{background:transparent;border:0;color:var(--mint);padding:0 0 14px;font-size:10px}
+.project-operations-head h2{font:600 22px 'Space Grotesk';margin:7px 0}
+.project-operations-head p{font-size:10px;color:var(--muted);margin:0}
+.operations-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.operations-section-head h3{font:600 14px 'Space Grotesk';margin:6px 0 0}
+.repository-list{display:grid;gap:9px}
+.repository-card{border:1px solid var(--line);background:#0a141d;border-radius:8px;padding:13px}
+.repository-card-head{display:flex;align-items:center;gap:10px}
+.repository-card-head>div{flex:1}
+.repository-card-head b{display:block;font-size:11px}
+.repository-card-head small{display:block;font:9px 'DM Mono';color:var(--muted2);margin-top:4px}
+.run-form{display:flex;align-items:flex-end;gap:9px;margin:14px 0 0 46px}
+.run-form label{display:grid;gap:6px;flex:1;color:var(--muted);font-size:9px}
+.run-form input{min-width:0;width:100%;background:#08111a;border:1px solid var(--line2);border-radius:6px;padding:9px;color:var(--text);font:10px 'DM Mono'}
+.run-form input:focus{outline:1px solid #5eaa91}
+.run-form button{height:33px;white-space:nowrap;font-size:9px}
+.form-hint{color:var(--muted2);font-size:9px;line-height:1.6}
+.project-empty-inline{border:1px dashed var(--line2);border-radius:8px;padding:19px;color:var(--muted);font-size:10px}
+.runs-heading{padding-top:6px;border-top:1px solid var(--line)}
+.run-list{display:grid;gap:7px}
+.run-entry{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;border:1px solid var(--line);background:#0a141d;border-radius:7px;padding:11px 12px}
+.run-entry-main b{display:block;font:10px 'DM Mono';color:#c9d9df}
+.run-entry-main small{display:block;color:var(--muted2);font-size:9px;margin-top:4px}
+.run-state{font:8px 'DM Mono';color:var(--amber);border:1px solid #594a34;border-radius:4px;padding:4px 6px}
+.run-state.success{color:var(--mint);border-color:#315e50}
+.run-inspection{grid-column:1/-1;display:grid;gap:7px;border-top:1px solid var(--line);padding-top:10px}
+.run-inspection b{font:9px 'DM Mono';color:var(--mint);letter-spacing:.7px;margin-top:3px}
+.run-inspection small{font-size:9px;color:var(--muted)}
+@media(max-width:760px){.project-open{margin-left:0}.run-form{margin-left:0;flex-direction:column;align-items:stretch}.run-form button{width:100%}.run-entry{grid-template-columns:1fr auto}.run-entry .text-action{grid-column:1/-1;text-align:left;padding-left:0}.repository-card-head{flex-wrap:wrap}}
