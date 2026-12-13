@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inspectDependencyManifests } from '../../services/worker/src/dependency-manifest';
 
-test('D3 inventories dependencies without executing package scripts', () => {
+test('D12 inventories dependencies without executing package scripts', () => {
   const result = inspectDependencyManifests([{
     path: 'package.json',
     sha: 'a'.repeat(40),
@@ -13,7 +13,7 @@ test('D3 inventories dependencies without executing package scripts', () => {
       scripts: { postinstall: 'node setup.js' }
     })
   }]);
-  assert.equal(result.dimension, 'D3');
+  assert.equal(result.dimension, 'D12');
   assert.equal(result.outcome, 'passed');
   assert.equal(result.manifestsAnalysed, 1);
   assert.equal(result.packages[0]?.dependencies, 1);
@@ -23,7 +23,7 @@ test('D3 inventories dependencies without executing package scripts', () => {
   assert.match(result.sha256, /^[a-f0-9]{64}$/);
 });
 
-test('D3 reports malformed package manifests as failed', () => {
+test('D12 reports malformed package manifests as failed', () => {
   const result = inspectDependencyManifests([{
     path: 'package.json',
     sha: 'b'.repeat(40),
@@ -33,7 +33,7 @@ test('D3 reports malformed package manifests as failed', () => {
   assert.equal(result.findings[0]?.code, 'INVALID_PACKAGE_JSON');
 });
 
-test('D3 reports not applicable when no root package manifest is present', () => {
+test('D12 reports not applicable when no root package manifest is present', () => {
   const result = inspectDependencyManifests([{
     path: 'src/index.ts',
     sha: 'c'.repeat(40),
