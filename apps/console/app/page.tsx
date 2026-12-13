@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useIdentity } from './identity-provider';
 import { ProjectsPanel } from './projects-panel';
 import { ControlPanel } from './control-panel';
+import { AgentWorkspacePanel } from './agent-workspace';
 
 const modules = [
   { id: 'overview', label: 'Overview', group: 'WORKSPACE', icon: '◫', description: 'Your engineering command centre.' },
@@ -110,7 +111,7 @@ export default function Home() {
             <div className="heading-actions"><button className="button-secondary" onClick={() => setActive('operations')}>View operations <span>↗</span></button><button className="button-primary" onClick={() => setShowSetup(true)}><span>＋</span> Start setup</button></div>
           </div>
 
-          {active === 'projects' ? <ProjectsPanel /> : active === 'operations' || active === 'governance' || active === 'evidence' ? <ControlPanel mode={active} /> : active === 'overview' ? <>
+          {active === 'projects' ? <ProjectsPanel /> : active === 'agents' ? <AgentWorkspacePanel /> : active === 'operations' || active === 'governance' || active === 'evidence' ? <ControlPanel mode={active} /> : active === 'overview' ? <>
             <section className="hero-card">
               <div className="hero-orbit orbit-one" /><div className="hero-orbit orbit-two" /><div className="hero-content">
                 <div className="hero-tag"><span className="pulse-dot" /> PLATFORM FOUNDATION</div>
