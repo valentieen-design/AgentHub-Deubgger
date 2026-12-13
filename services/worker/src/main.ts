@@ -1,0 +1,213 @@
+import 'dotenv/config';
+import { hostname } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { Pool, type PoolClient } from 'pg';
+import { inspectRevisionReference } from './diagnostic-handler.js';
+
+interface WorkItem {
+  id: string;
+  tenant_id: string;
+  run_id: string;
+  payload: { sourceRevision?: unknown };
+  attempts: number;
+  lease_token: string;
+}
+
+const connectionString = process.env.WORKER_DATABASE_URL;
+if (!connectionString) throw new Error('WORKER_DATABASE_URL_REQUIRED');
+
+const pool = new Pool({
+  connectionString,
+  max: Number(process.env.WORKER_DB_POOL_MAX ?? 2),
+  connectionTimeoutMillis: 5_000,
+  idleTimeoutMillis: 10_000,
+  statement_timeout: 15_000,
+  application_name: 'agenthub-diagnostic-worker'
+});
+const workerId = process.env.WORKER_ID ?? `${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`;
+const pollMs = Math.max(250, Number(process.env.WORKER_POLL_INTERVAL_MS ?? 1000));
+const leaseSeconds = Math.max(30, Math.min(Number(process.env.WORKER_LEASE_SECONDS ?? 120), 900));
+let stopping = false;
+
+async function appendEvent(client: PoolClient, tenantId: string, runId: string, eventType: string, payload: unknown) {
+  const inserted = await client.query<{ id: string }>(
+    'INSERT INTO diagnostic_run_events (tenant_id, run_id, event_type, payload) VALUES ($1, $2, $3, $4::jsonb) RETURNING id',
+    [tenantId, runId, eventType, JSON.stringify(payload)]
+  );
+  return inserted.rows[0]!.id;
+}
+
+async function claim(): Promise<WorkItem | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query<WorkItem>(
+      `WITH exhausted AS (
+         UPDATE work_items SET status = 'dead_letter', lease_owner = NULL, lease_token = NULL,
+           lease_expires_at = NULL, last_error_code = COALESCE(last_error_code, 'LEASE_EXPIRED_MAX_ATTEMPTS'),
+           updated_at = now()
+         WHERE status = 'leased' AND lease_expires_at < now() AND attempts >= max_attempts
+         RETURNING id
+       ), candidate AS (
+         SELECT id FROM work_items
+         WHERE (status = 'queued' AND available_at <= now())
+            OR (status = 'leased' AND lease_expires_at < now() AND attempts < max_attempts)
+         ORDER BY available_at, created_at FOR UPDATE SKIP LOCKED LIMIT 1
+       )
+       UPDATE work_items AS item
+       SET status = 'leased', attempts = item.attempts + 1, lease_owner = $1,
+           lease_token = gen_random_uuid(),
+           lease_expires_at = now() + ($2::text || ' seconds')::interval, updated_at = now()
+       FROM candidate WHERE item.id = candidate.id
+       RETURNING item.id, item.tenant_id, item.run_id, item.payload, item.attempts, item.lease_token`,
+      [workerId, leaseSeconds]
+    );
+    const item = result.rows[0];
+    if (!item) {
+      await client.query('COMMIT');
+      return null;
+    }
+    const run = await client.query(
+      `UPDATE diagnostic_runs SET status = 'running', updated_at = now()
+       WHERE tenant_id = $1 AND id = $2 AND status IN ('queued','running') RETURNING id`,
+      [item.tenant_id, item.run_id]
+    );
+    if (!run.rowCount) {
+      await client.query(
+        `UPDATE work_items SET status = 'cancelled', lease_owner = NULL, lease_token = NULL,
+           lease_expires_at = NULL, updated_at = now() WHERE id = $1 AND lease_token = $2::uuid`,
+        [item.id, item.lease_token]
+      );
+      await client.query('COMMIT');
+      return null;
+    }
+    await appendEvent(client, item.tenant_id, item.run_id, 'worker.started', {
+      workItemId: item.id, workerId, attempt: item.attempts
+    });
+    await client.query('COMMIT');
+    return item;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function execute(item: WorkItem): Promise<void> {
+  const revision = item.payload?.sourceRevision;
+  if (typeof revision !== 'string') throw new Error('SOURCE_REVISION_MISSING');
+  const evidence = inspectRevisionReference({
+    runId: item.run_id,
+    sourceRevision: revision,
+    attempt: item.attempts
+  });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const run = await client.query(
+      `UPDATE diagnostic_runs SET status = $3, updated_at = now()
+       WHERE tenant_id = $1 AND id = $2 AND status = 'running' RETURNING id`,
+      [item.tenant_id, item.run_id, evidence.outcome === 'passed' ? 'succeeded' : 'failed']
+    );
+    const completed = await client.query(
+      `UPDATE work_items SET status = 'completed', lease_owner = NULL, lease_token = NULL,
+         lease_expires_at = NULL, updated_at = now()
+       WHERE id = $1 AND status = 'leased' AND lease_token = $2::uuid AND lease_expires_at > now()`,
+      [item.id, item.lease_token]
+    );
+    if (!run.rowCount || !completed.rowCount) {
+      await client.query('ROLLBACK');
+      return; // Cancelled or lease lost. Never overwrite a newer state.
+    }
+    const eventId = await appendEvent(client, item.tenant_id, item.run_id, 'diagnostic.dimension.completed', {
+      workItemId: item.id, ...evidence
+    });
+    await client.query(
+      `INSERT INTO evidence_objects (tenant_id, run_id, kind, object_uri, sha256, metadata)
+       VALUES ($1, $2, 'diagnostic_result', $3, $4, $5::jsonb)`,
+      [item.tenant_id, item.run_id, `postgres://diagnostic_run_events/${eventId}`, evidence.sha256,
+       JSON.stringify({ eventId, adapter: evidence.adapter, dimension: evidence.dimension, check: evidence.check })]
+    );
+    await appendEvent(client, item.tenant_id, item.run_id, 'diagnostic.completed', {
+      outcome: evidence.outcome, coverage: ['D1'], limitations: evidence.limitations
+    });
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function retry(item: WorkItem, error: unknown): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const code = error instanceof Error ? error.message.slice(0, 100) : 'WORKER_EXECUTION_ERROR';
+    const delay = Math.min(300, 2 ** Math.min(item.attempts, 8));
+    const result = await client.query<{ status: string }>(
+      `UPDATE work_items SET status = CASE WHEN attempts >= max_attempts THEN 'dead_letter' ELSE 'queued' END,
+         available_at = now() + ($3::text || ' seconds')::interval,
+         lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
+         last_error_code = $4, updated_at = now()
+       WHERE id = $1 AND status = 'leased' AND lease_token = $2::uuid RETURNING status`,
+      [item.id, item.lease_token, delay, code]
+    );
+    if (result.rows[0]?.status === 'dead_letter') {
+      await client.query(
+        `UPDATE diagnostic_runs SET status = 'failed', updated_at = now()
+         WHERE tenant_id = $1 AND id = $2 AND status IN ('queued','running')`,
+        [item.tenant_id, item.run_id]
+      );
+    }
+    if (result.rows[0]) {
+      await appendEvent(client, item.tenant_id, item.run_id, 'worker.retry_scheduled', {
+        workItemId: item.id, errorCode: code, status: result.rows[0].status, retryDelaySeconds: delay
+      });
+    }
+    await client.query('COMMIT');
+  } catch (retryError) {
+    await client.query('ROLLBACK');
+    throw retryError;
+  } finally {
+    client.release();
+  }
+}
+
+async function sleep(ms: number) {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function main() {
+  console.info(JSON.stringify({ event: 'worker.started', workerId, pollMs, leaseSeconds }));
+  while (!stopping) {
+    try {
+      const item = await claim();
+      if (!item) {
+        await sleep(pollMs);
+        continue;
+      }
+      try {
+        await execute(item);
+      } catch (error) {
+        console.error(JSON.stringify({ event: 'worker.execution_error', workItemId: item.id }));
+        await retry(item, error);
+      }
+    } catch {
+      console.error(JSON.stringify({ event: 'worker.poll_error', workerId }));
+      await sleep(Math.min(pollMs * 5, 10_000));
+    }
+  }
+  await pool.end();
+  console.info(JSON.stringify({ event: 'worker.stopped', workerId }));
+}
+
+process.once('SIGINT', () => { stopping = true; });
+process.once('SIGTERM', () => { stopping = true; });
+void main().catch(async () => {
+  console.error('WORKER_FATAL');
+  await pool.end();
+  process.exitCode = 1;
+});
