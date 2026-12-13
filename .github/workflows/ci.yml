@@ -52,6 +52,8 @@ jobs:
         run: pnpm --filter @agenthub/api exec node scripts/test-approval-consumption.mjs
       - name: Verify tenant usage reservations and quota enforcement against PostgreSQL
         run: pnpm --filter @agenthub/api exec node scripts/test-tenant-usage.mjs
+      - name: Verify commercial subscription lifecycle and metering against PostgreSQL
+        run: pnpm --filter @agenthub/api exec node scripts/test-commercial-metering.mjs
       - run: pnpm build
 
   runner-infrastructure:
