@@ -1,5 +1,6 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
-import { Pool } from 'pg';
+import { Pool, PoolClient } from 'pg';
+import { AuthenticatedPrincipal } from '../auth/auth.types';
 
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
@@ -41,6 +42,36 @@ export class DatabaseService implements OnModuleDestroy {
     if (!this.pool) throw new Error('DATABASE_NOT_CONFIGURED');
     const result = await this.pool.query<T>(sql, values);
     return result.rows;
+  }
+
+  async withTenant<T>(
+    principal: AuthenticatedPrincipal,
+    work: (client: PoolClient, membership: { userId: string; role: string }) => Promise<T>,
+  ): Promise<T> {
+    if (!this.pool) throw new Error('DATABASE_NOT_CONFIGURED');
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.tenant_id', $1, true)", [principal.tenantId]);
+      const identity = await client.query<{ id: string }>(
+        'SELECT id FROM users WHERE external_subject = $1 LIMIT 1',
+        [principal.subject],
+      );
+      if (!identity.rows[0]) throw new Error('USER_NOT_PROVISIONED');
+      const membership = await client.query<{ role: string }>(
+        'SELECT role FROM memberships WHERE tenant_id = $1 AND user_id = $2 LIMIT 1',
+        [principal.tenantId, identity.rows[0].id],
+      );
+      if (!membership.rows[0]) throw new Error('TENANT_MEMBERSHIP_REQUIRED');
+      const result = await work(client, { userId: identity.rows[0].id, role: membership.rows[0].role });
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async onModuleDestroy(): Promise<void> {
