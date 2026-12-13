@@ -54,6 +54,7 @@ export interface SandboxExecutorConfig {
   bearerToken: string;
   attestationKey: string;
   imageDigest: string;
+  artifactHosts: string[];
   limits: SandboxLimits;
 }
 
@@ -108,7 +109,8 @@ function validateRequest(input: SandboxExecutionRequest, config: SandboxExecutor
   }
   let sourceUrl: URL;
   try { sourceUrl = new URL(input.sourceBundleUrl); } catch { throw new SandboxExecutionError('SANDBOX_SOURCE_URL_INVALID'); }
-  if (sourceUrl.protocol !== 'https:' || sourceUrl.username || sourceUrl.password) {
+  if (sourceUrl.protocol !== 'https:' || sourceUrl.username || sourceUrl.password
+    || !config.artifactHosts.length || !config.artifactHosts.includes(sourceUrl.hostname.toLowerCase())) {
     throw new SandboxExecutionError('SANDBOX_SOURCE_URL_MUST_USE_HTTPS');
   }
   let endpoint: URL;
@@ -218,8 +220,13 @@ export async function executeApprovedSandbox(
     throw new SandboxExecutionError('SANDBOX_DISPATCH_FAILED_GRANT_CONSUMED');
   }
   if (!response.ok) throw new SandboxExecutionError('SANDBOX_DISPATCH_REJECTED_GRANT_CONSUMED');
+  const declaredLength = Number(response.headers.get('content-length') ?? '0');
+  if (declaredLength > 16_384) throw new SandboxExecutionError('SANDBOX_ATTESTATION_TOO_LARGE');
   let signed: SignedAttestation;
-  try { signed = await response.json() as SignedAttestation; }
-  catch { throw new SandboxExecutionError('SANDBOX_ATTESTATION_UNREADABLE'); }
+  try {
+    const body = await response.text();
+    if (Buffer.byteLength(body, 'utf8') > 16_384) throw new Error('response too large');
+    signed = JSON.parse(body) as SignedAttestation;
+  } catch { throw new SandboxExecutionError('SANDBOX_ATTESTATION_UNREADABLE'); }
   return verifyAttestation(signed, input, config.attestationKey);
 }
