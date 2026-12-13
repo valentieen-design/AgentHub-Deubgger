@@ -10,7 +10,13 @@ type Approval = { id: string; action: string; resource_id: string; reason: strin
 type Evidence = { id: string; run_id: string; kind: string; sha256: string; metadata: Record<string, unknown>; created_at: string; project_id: string; project_name: string; source_revision: string; run_status: string };
 type Summary = { projects: number; runs: Array<{ status: string; count: number }>; queue: Array<{ status: string; count: number; oldest_created_at: string | null }> };
 
-async function post<T>(path: string, token: string, body: unknown): Promise<T> {\n  const response = await fetch(API + path, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });\n  if (!response.ok) throw new Error('API_REQUEST_FAILED_' + response.status);\n  return response.json() as Promise<T>;\n}\n\nasync function get<T>(path: string, token: string): Promise<T> {
+async function post<T>(path: string, token: string, body: unknown): Promise<T> {
+  const response = await fetch(API + path, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
+  if (!response.ok) throw new Error('API_REQUEST_FAILED_' + response.status);
+  return response.json() as Promise<T>;
+}
+
+async function get<T>(path: string, token: string): Promise<T> {
   const response = await fetch(API + path, { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
   if (!response.ok) throw new Error('API_REQUEST_FAILED_' + response.status);
   return response.json() as Promise<T>;
@@ -20,7 +26,12 @@ export function ControlPanel({ mode }: { mode: 'operations' | 'governance' | 'ev
   const identity = useIdentity();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
-  const [audit, setAudit] = useState<AuditEvent[]>([]);\n  const [approvals, setApprovals] = useState<Approval[]>([]);\n  const [approvalAction, setApprovalAction] = useState('repository_write');\n  const [approvalResource, setApprovalResource] = useState('');\n  const [approvalReason, setApprovalReason] = useState('');\n  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [audit, setAudit] = useState<AuditEvent[]>([]);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [approvalAction, setApprovalAction] = useState('repository_write');
+  const [approvalResource, setApprovalResource] = useState('');
+  const [approvalReason, setApprovalReason] = useState('');
+  const [approvalBusy, setApprovalBusy] = useState(false);
   const [evidence, setEvidence] = useState<Evidence[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,8 +50,11 @@ export function ControlPanel({ mode }: { mode: 'operations' | 'governance' | 'ev
         ]);
         setSummary(s); setRuns(r.runs);
       } else if (mode === 'governance') {
-        const a = await get<{ events: AuditEvent[] }>('/v1/governance/audit?limit=100', token);
-        setAudit(a.events);
+        const [a, p] = await Promise.all([
+          get<{ events: AuditEvent[] }>('/v1/governance/audit?limit=100', token),
+          get<{ approvals: Approval[] }>('/v1/governance/approvals', token),
+        ]);
+        setAudit(a.events); setApprovals(p.approvals);
       } else {
         const e = await get<{ evidence: Evidence[] }>('/v1/evidence?limit=100', token);
         setEvidence(e.evidence);
