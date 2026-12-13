@@ -41,7 +41,7 @@ BEGIN
     RETURN FALSE;
   END IF;
 
-  UPDATE governance_approvals
+  UPDATE public.governance_approvals
   SET consumed_at = clock_timestamp(),
       consumed_by = p_worker_id,
       execution_id = p_execution_id,
