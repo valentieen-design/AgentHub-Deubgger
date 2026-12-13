@@ -38,7 +38,13 @@ test('capability registry reports only implemented canonical dimensions as exper
   const dimensions = registry.list();
   assert.equal(dimensions.length, 12);
   const experimental = dimensions.filter(item => item.support === 'experimental').map(item => item.dimension).sort();
-  assert.deepEqual(experimental, ['D12_INFRASTRUCTURE_SECURITY', 'D1_SOURCE_REPOSITORY', 'D2_SYNTAX_GRAMMAR'].sort());
+  assert.deepEqual(experimental, [
+    'D10_CRYPTOGRAPHY',
+    'D11_CLOCK_TEMPORAL',
+    'D12_INFRASTRUCTURE_SECURITY',
+    'D1_SOURCE_REPOSITORY',
+    'D2_SYNTAX_GRAMMAR'
+  ].sort());
   for (const dimension of dimensions.filter(item => item.support === 'unsupported')) {
     assert.match(dimension.limitations.join(' '), /No executable adapter/);
   }
