@@ -10,7 +10,7 @@ import {
   type SandboxExecutorConfig
 } from '../../services/worker/src/sandbox-executor';
 
-const key = 'test-only-attestation-key';
+const key = 'test-only-attestation-key-32-bytes-minimum';
 const request: SandboxExecutionRequest = {
   tenantId: '11111111-1111-4111-8111-111111111111',
   approvalId: '22222222-2222-4222-8222-222222222222',
