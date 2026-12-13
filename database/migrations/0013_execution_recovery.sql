@@ -6,7 +6,7 @@ ALTER TABLE sandbox_execution_dispatches
   ADD COLUMN reconciliation_error_code text;
 
 CREATE INDEX sandbox_dispatch_reconciliation_due_idx
-  ON sandbox_execution_dispatches(last_transition_at, updated_at)
+  ON sandbox_execution_dispatches(last_reconciled_at, last_transition_at)
   WHERE state IN ('dispatching','unknown');
 
 -- One durable evidence object per execution. Replays can safely converge on it.
