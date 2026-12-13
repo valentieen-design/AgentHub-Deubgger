@@ -56,7 +56,6 @@ resource "hcloud_firewall" "runner" {
     port            = "443"
     destination_ips = ["0.0.0.0/0", "::/0"]
   }
-
 }
 
 resource "hcloud_server" "runner" {
@@ -66,10 +65,10 @@ resource "hcloud_server" "runner" {
   location    = var.location
   ssh_keys    = [hcloud_ssh_key.operator.id]
   labels = {
-    application = "agenthub"
-    role        = "untrusted-execution-runner"
+    application       = "agenthub"
+    role              = "untrusted-execution-runner"
     "agenthub-runner" = "true"
-    environment = "production-candidate"
+    environment       = "production-candidate"
   }
 
   delete_protection  = true
