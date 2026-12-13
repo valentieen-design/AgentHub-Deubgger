@@ -107,7 +107,7 @@ async function claim(): Promise<WorkItem | null> {
   }
 }
 
-async function execute(item: WorkItem): Promise<void> {
+async function executeDiagnostic(item: WorkItem): Promise<void> {
   const revision = item.payload?.sourceRevision;
   if (typeof revision !== 'string') throw new Error('SOURCE_REVISION_MISSING');
   const evidenceItems: Array<{
@@ -187,6 +187,37 @@ async function execute(item: WorkItem): Promise<void> {
     throw error;
   } finally {
     client.release();
+  }
+}
+
+
+async function execute(item: WorkItem): Promise<void> {
+  const heartbeatMs = Math.max(5_000, Math.floor(leaseSeconds * 1_000 / 3));
+  const heartbeat = setInterval(() => {
+    void pool.query(
+      `UPDATE work_items
+       SET lease_expires_at = now() + ($3::text || ' seconds')::interval, updated_at = now()
+       WHERE id = $1 AND status = 'leased' AND lease_token = $2::uuid
+         AND lease_expires_at > now()`,
+      [item.id, item.lease_token, leaseSeconds]
+    ).then((result) => {
+      if (result.rowCount !== 1) {
+        process.stderr.write(JSON.stringify({ level: 'warn', event: 'worker.lease_lost', workItemId: item.id }) + '\\n');
+      }
+    }).catch((error: unknown) => {
+      process.stderr.write(JSON.stringify({
+        level: 'error',
+        event: 'worker.lease_heartbeat_failed',
+        workItemId: item.id,
+        message: error instanceof Error ? error.message : 'UNKNOWN'
+      }) + '\\n');
+    });
+  }, heartbeatMs);
+  heartbeat.unref();
+  try {
+    await executeDiagnostic(item);
+  } finally {
+    clearInterval(heartbeat);
   }
 }
 
