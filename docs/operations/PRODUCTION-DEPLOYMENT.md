@@ -1,0 +1,49 @@
+# Production deployment runbook
+
+## Current deployment state
+
+The Render Blueprint is in `render.yaml` on the foundation branch. It defines the console, API, background worker and PostgreSQL database in Frankfurt. The first Render Blueprint planning request reached the account but returned `need_payment_info` for all four resources. No infrastructure was created and no deploy was started.
+
+The Blueprint is deliberately configured with automatic sync disabled. Review every proposed resource and cost before approving the first sync. Do not enable production traffic until the acceptance gates below pass.
+
+## Secrets and identities
+
+Never use the Render database owner credential as the worker credential.
+
+1. Provision the Render Postgres database through the approved Blueprint sync.
+2. Connect to the database as its owner/admin using the Render Dashboard's internal connection details.
+3. Run `database/bootstrap/worker-role.sql` once against database `agenthub`. It creates a dedicated `agenthub_worker` login with BYPASSRLS and a connection limit, prompts for its password inside psql, and grants only the worker's required table operations.
+4. Set `WORKER_DATABASE_URL` on `agenthub-worker` using that role and the database's internal hostname. Use TLS as required by Render. Do not copy the API or migration URL into this setting.
+5. Set the API OIDC values: `OIDC_ISSUER`, `OIDC_JWKS_URL`, and the agreed `OIDC_AUDIENCE`.
+6. Set the console's `NEXT_PUBLIC_OIDC_AUTHORITY` and `NEXT_PUBLIC_OIDC_CLIENT_ID`. Register the deployed console callback URL with the identity provider. Ensure the IdP issues the configured tenant claim and the audience expected by the API.
+7. Install the GitHub App on the intended repositories. Set `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY` on the worker only. Verify the App has only the repository permissions required for metadata and contents reads.
+8. Configure model-provider variables on the worker only if evidence-only specialist analysis is wanted. Keep the provider key server-side. Set explicit provider quotas and alerts before enabling it.
+
+The Blueprint uses `sync: false` for secrets. Enter those values through Render's service Environment pages. Never commit them to Git or send them in chat.
+
+## Migration and startup
+
+The API service has a pre-deploy migration command. Review the migration plan and take a database backup before the first production migration. Verify the migration ledger and checksums after deploy. The worker must not start until its restricted role has been provisioned and tested.
+
+## Acceptance gates
+
+Do not declare production ready until all gates are evidenced:
+
+- **Infrastructure:** all four resources exist in the intended workspace/region; private database connectivity works; backups and restore procedure are verified.
+- **Identity:** valid OIDC token accepted; wrong issuer, audience, signature, expiry and missing tenant claim rejected; tenant/user membership provisioned through an approved process.
+- **Tenant isolation:** cross-tenant reads and writes fail at API and database boundaries; worker's table grants are limited to its required tables; no API credential is present in worker environment.
+- **GitHub:** installation token issuance works; pinned SHA is enforced; repository reads stay within installation permissions; no repository scripts are executed.
+- **Queue lifecycle:** create a diagnostic run; verify atomic queue insertion, claim, lease renewal, execution, evidence persistence, completion event, tenant-scoped evidence retrieval, cancellation, retry and dead-letter behavior.
+- **Model provider:** when enabled, verify bounded specialist execution, timeout and provider failure handling, no secret leakage, cost ceilings and deterministic diagnostic outcome independence.
+- **Web console:** sign-in, callback, session renewal/expiry, API requests, project creation, repository connection and diagnostic timeline all work against deployed URLs.
+- **Reliability:** restart API and worker during queued and leased jobs; verify no duplicate completion and safe retry; test database interruption and recovery.
+- **Security:** dependency and container scans, secret scanning, penetration test, rate limits, request-size limits, audit review, backup restore and incident runbooks.
+- **Observability:** structured logs, service health, queue age/depth, worker heartbeat, failure rates, database saturation and alert routing are configured and tested.
+
+## Known blockers
+
+- Render workspace has no payment information configured. Initial Blueprint planning returned `need_payment_info`; resources do not exist yet.
+- OIDC issuer/client details, GitHub App credentials, worker database role password and model-provider credentials must be configured by the owner in the relevant secret stores.
+- The current execution plane is not an isolated sandbox. It inventories repository metadata and parses bounded source files; it does not execute untrusted code.
+- Worker approval-grant consumption is not implemented. Governance approval records must not be treated as authorization to mutate repositories or deploy.
+- D4–D12, APEX modality runners, MAML integration, external evidence object storage, cryptographic evidence signing, live end-to-end tests, load tests and disaster-recovery acceptance remain open.
