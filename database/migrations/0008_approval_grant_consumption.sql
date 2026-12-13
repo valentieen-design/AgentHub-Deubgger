@@ -35,7 +35,34 @@ AS $$
 BEGIN
   IF p_action NOT IN ('repository_write', 'propose_patch', 'sandbox_execute')
     OR p_resource_id IS NULL OR length(p_resource_id) NOT BETWEEN 1 AND 256
-    OR p_execution_digest !~ '^[a-f0-9]{64}$'
+    OR p_execution_id IS NULL
+    OR p_execution_digest IS NULL OR p_execution_digest !~ '^[a-f0-9]{64}
+    OR p_worker_id IS NULL OR length(p_worker_id) NOT BETWEEN 1 AND 128 THEN
+    RETURN FALSE;
+  END IF;
+
+  UPDATE governance_approvals
+  SET consumed_at = clock_timestamp(),
+      consumed_by = p_worker_id,
+      execution_id = p_execution_id,
+      execution_digest = p_execution_digest,
+      updated_at = clock_timestamp()
+  WHERE tenant_id = p_tenant_id
+    AND id = p_approval_id
+    AND action = p_action
+    AND resource_id = p_resource_id
+    AND status = 'approved'
+    AND expires_at > clock_timestamp()
+    AND consumed_at IS NULL
+    AND decided_by IS NOT NULL
+    AND decided_by <> requested_by;
+
+  RETURN FOUND;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.consume_governance_approval(uuid, uuid, text, text, uuid, text, text) FROM PUBLIC;
+
     OR p_worker_id IS NULL OR length(p_worker_id) NOT BETWEEN 1 AND 128 THEN
     RETURN FALSE;
   END IF;
