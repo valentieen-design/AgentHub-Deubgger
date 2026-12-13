@@ -80,6 +80,7 @@ export async function retryWorkItem(
          lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
          last_error_code = $4, updated_at = now()
      WHERE id = $1 AND status = 'leased' AND lease_token = $2::uuid
+       AND lease_expires_at > now()
      RETURNING status`,
     [input.id, input.leaseToken, delay, input.errorCode.slice(0, 100)],
   );
