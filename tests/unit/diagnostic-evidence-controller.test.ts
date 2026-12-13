@@ -44,3 +44,30 @@ test('evidence retrieval returns not found for a run outside the tenant project 
   );
   assert.equal(calls.length, 1);
 });
+
+test('evidence payload retrieval binds tenant, project, run and evidence identifiers', async () => {
+  const { controller, calls } = controllerFor(true);
+  const result = await controller.getEvidence(
+    request,
+    projectId,
+    runId,
+    '44444444-4444-4444-8444-444444444444'
+  ) as { evidence: { id: string } };
+  assert.equal(result.evidence.id, 'evidence-1');
+  assert.deepEqual(calls[0]?.values, [
+    tenantId,
+    projectId,
+    runId,
+    '44444444-4444-4444-8444-444444444444'
+  ]);
+  assert.match(calls[0]?.sql ?? '', /e\.payload/);
+});
+
+test('evidence payload retrieval rejects malformed evidence identifiers', async () => {
+  const { controller, calls } = controllerFor(true);
+  await assert.rejects(
+    controller.getEvidence(request, projectId, runId, 'not-a-uuid'),
+    /INVALID_EVIDENCE_ID/
+  );
+  assert.equal(calls.length, 0);
+});
