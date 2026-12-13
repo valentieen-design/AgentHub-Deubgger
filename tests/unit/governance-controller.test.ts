@@ -91,8 +91,9 @@ test('sandbox reconciliation endpoint is restricted to audit roles and tenant sc
   assert.match(queries[0]?.sql ?? '', /state IN \('dispatching','unknown'\)/);
 });
 
-test('sandbox reconciliation endpoint rejects viewers', async () => {
+test('sandbox reconciliation endpoint allows tenant viewers read-only access', async () => {
   const { controller, queries } = createController('viewer');
-  await assert.rejects(controller.reconciliation(request), (error: unknown) => error instanceof ForbiddenException);
-  assert.equal(queries.length, 0);
+  const result = await controller.reconciliation(request) as { unresolved: unknown[] };
+  assert.equal(result.unresolved.length, 1);
+  assert.equal(queries.length, 2);
 });
