@@ -34,6 +34,10 @@ const config: SandboxExecutorConfig = {
 
 function validAttestation(): SandboxAttestation {
   return {
+    approvalId: request.approvalId,
+    resourceId: request.resourceId,
+    executionDigest: digestSandboxRequest(request, config.imageDigest, config.limits),
+    workerId: request.workerId,
     executionId: request.executionId,
     tenantId: request.tenantId,
     sourceRevision: request.sourceRevision,
