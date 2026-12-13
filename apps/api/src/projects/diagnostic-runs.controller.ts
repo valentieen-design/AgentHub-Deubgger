@@ -267,10 +267,6 @@ export class DiagnosticRunsController {
       if(connection.provider!=='github'||!installationId||!/^\d{1,20}$/.test(connection.external_repo_id)||!Number.isSafeInteger(Number(connection.external_repo_id))) {
         throw new ConflictException('GITHUB_APP_INSTALLATION_REQUIRED');
       }
-      const digest=createHash('sha256').update(JSON.stringify({
-        tenantId:principal.tenantId,approvalId:'pending',repositoryConnectionId:input.repositoryConnectionId,
-        baseCommitSha:run.source_revision,files
-      })).digest('hex');
       const patchDigest=createHash('sha256').update(JSON.stringify({
         tenantId:principal.tenantId,repositoryConnectionId:input.repositoryConnectionId,
         baseCommitSha:run.source_revision,files
@@ -318,7 +314,7 @@ export class DiagnosticRunsController {
       const installationId = /^github-app-installation:\/\/(\d{1,20})$/.exec(connection.credential_reference)?.[1];
       if (connection.provider !== 'github' || !installationId || !/^\d{1,20}$/.test(connection.external_repo_id) || !Number.isSafeInteger(Number(connection.external_repo_id))) throw new ConflictException('GITHUB_APP_INSTALLATION_REQUIRED');
       const canonical = JSON.stringify({
-        tenantId: principal.tenantId, approvalId: input.approvalId, repositoryConnectionId: input.repositoryConnectionId,
+        tenantId: principal.tenantId, repositoryConnectionId: input.repositoryConnectionId,
         baseCommitSha: run.source_revision, files
       });
       const patchDigest = createHash('sha256').update(canonical).digest('hex');
