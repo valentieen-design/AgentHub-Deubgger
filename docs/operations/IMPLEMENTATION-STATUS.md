@@ -47,3 +47,13 @@
 - Production infrastructure, deployment, secrets integration, load/soak testing, disaster recovery and security review.
 
 Do not expose planned capabilities as available product features until implementation and acceptance tests pass. A green CI run validates only the code paths covered by the current workflow; it does not establish production readiness.
+
+
+## Deployment milestone (2026-12-13)
+- Added a Render Blueprint at the repository root for the console, API, dedicated worker and PostgreSQL in Frankfurt. Blueprint auto-sync is disabled pending an explicit review of the first infrastructure plan.
+- Added a one-time worker-role bootstrap script. It creates a dedicated BYPASSRLS login and grants only the worker's documented queue, run, repository-linkage, event and evidence operations. The password is entered interactively in psql and is not stored in source control. This role still requires live provisioning and validation against Render Postgres.
+- Added a production deployment runbook with identity, secrets, migration, tenant-isolation, lifecycle, reliability, security and observability acceptance gates.
+- Connected Render workspace discovery confirmed the target workspace currently has no services, databases or approved Blueprints.
+- Initial Blueprint planning returned `need_payment_info` for the three compute services and PostgreSQL. No infrastructure resources were created and no deploy was triggered.
+- The latest branch commit is `88c1591b9760ff94f4f09e24ff7263abcf93e8da`. CI run #370 is in progress; do not infer success until it reaches a successful terminal state.
+- Production remains blocked on Render billing, owner-configured OIDC/GitHub/model credentials, worker-role provisioning, live acceptance tests and the outstanding sandbox, approval-consumption, D4–D12, APEX, MAML, evidence-signing/storage, load/security and DR work.
