@@ -1,0 +1,9 @@
+{
+  "name": "@agenthub/policy",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./policy": "./src/policy.ts"
+  }
+}
