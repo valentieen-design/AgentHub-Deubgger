@@ -52,36 +52,7 @@ binary=/opt/agenthub-runner/bin/agenthub-runner
 unit=/etc/systemd/system/agenthub-runner.service
 if [[ -r "$unit" ]]; then
   pass "systemd unit installed"
-  grep -q '^AppArmorProfile=agenthub-runner
-
-env_file=/etc/agenthub-runner/runner.env
-if [[ -f "$env_file" ]]; then
-  owner="$(stat -c '%U' "$env_file")"
-  mode="$(stat -c '%a' "$env_file")"
-  [[ "$owner" == "root" && "$mode" == "600" ]] && pass "runner environment file is root-owned mode 0600" || fail "runner environment file must be root-owned mode 0600"
-  for key in RUNNER_BEARER_TOKEN RUNNER_ATTESTATION_KEY RUNNER_IMAGE_DIGEST RUNNER_ROOTFS RUNNER_ROOTFS_TREE_SHA256 RUNNER_ARTIFACT_HOSTS; do
-    grep -q "^${key}=" "$env_file" && pass "required setting $key present" || fail "required setting $key missing"
-  done
-else
-  fail "runner environment file missing"
-fi
-
-state_dir=/var/lib/agenthub-runner
-if [[ -d "$state_dir" ]]; then
-  owner="$(stat -c '%U' "$state_dir")"
-  mode="$(stat -c '%a' "$state_dir")"
-  [[ "$owner" == "root" && "$mode" == "700" ]] && pass "runner state directory is root-owned mode 0700" || fail "runner state directory must be root-owned mode 0700"
-else
-  fail "runner state directory missing"
-fi
-
-if (( failures > 0 )); then
-  printf '\nHost preflight failed: %d check(s). Do not enable runner dispatch.\n' "$failures" >&2
-  exit 1
-fi
-
-printf '\nHost preflight passed. This is not a substitute for live isolation or adversarial testing.\n'
- "$unit" && pass "systemd service requires the AgentHub AppArmor profile" || fail "systemd unit does not require AppArmorProfile=agenthub-runner"
+  grep -q '^AppArmorProfile=agenthub-runner$' "$unit" && pass "systemd service requires the AgentHub AppArmor profile" || fail "systemd unit does not require AppArmorProfile=agenthub-runner"
 else
   fail "systemd unit missing"
 fi
@@ -92,8 +63,13 @@ if [[ -f "$env_file" ]]; then
   mode="$(stat -c '%a' "$env_file")"
   [[ "$owner" == "root" && "$mode" == "600" ]] && pass "runner environment file is root-owned mode 0600" || fail "runner environment file must be root-owned mode 0600"
   for key in RUNNER_BEARER_TOKEN RUNNER_ATTESTATION_KEY RUNNER_IMAGE_DIGEST RUNNER_ROOTFS RUNNER_ROOTFS_TREE_SHA256 RUNNER_ARTIFACT_HOSTS; do
-    grep -q "^${key}=" "$env_file" && pass "required setting $key present" || fail "required setting $key missing"
+    grep -q "^\${key}=" "$env_file" && pass "required setting $key present" || fail "required setting $key missing"
   done
+  if grep -q '^RUNNER_LISTEN_ADDR=' "$env_file"; then
+    grep -q '^RUNNER_LISTEN_ADDR=127.0.0.1:8443$' "$env_file" && pass "runner API binds to loopback" || fail "runner API must bind to 127.0.0.1:8443"
+  else
+    pass "runner API uses its loopback default"
+  fi
 else
   fail "runner environment file missing"
 fi
