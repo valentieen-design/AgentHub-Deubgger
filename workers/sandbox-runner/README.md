@@ -64,7 +64,7 @@ Approval consumption happens before the remote network call. Migration `0010_app
 
 ## Configuration and acceptance
 
-The API accepts `POST /projects/:projectId/runs/:runId/sandbox-execution` only for an authenticated tenant owner/admin/engineer, a successful diagnostic run, and an unexpired approved `sandbox_execute` grant bound to `run:<runId>`. It inserts one durable `sandbox_execute` queue item per run. The worker rechecks the run revision, consumes the approval immediately before dispatch, and persists the verified signed attestation as tenant-scoped evidence.
+The API accepts `POST /projects/:projectId/runs/:runId/sandbox-execution` only for an authenticated tenant owner/admin/engineer, a successful diagnostic run, and an unexpired approved `sandbox_execute` grant bound to `run:<runId>:bundle:<sha256>:operation:<operation>`. It inserts one durable `sandbox_execute` queue item per run. The worker rechecks the run revision, consumes the approval immediately before dispatch, and persists the verified signed attestation as tenant-scoped evidence.
 
 The worker adapter requires:
 - `AGENTHUB_SANDBOX_URL` — HTTPS runner base URL;
