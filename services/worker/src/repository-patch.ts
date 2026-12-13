@@ -31,14 +31,14 @@ export function validateRepositoryPatchFiles(files: unknown): RepositoryPatchFil
     const path = file.path;
     const content = file.content;
     if (path.length < 1 || path.length > 240 || content.length > 128 * 1024
-      || path.startsWith('/') || path.includes('\\\\') || path.includes(':')
+      || path.startsWith('/') || path.includes('\\') || path.includes(':')
       || path.split('/').some(part => !part || part === '.' || part === '..')
       || /(^|\\/)\\.git(\\/|$)/i.test(path)
       || /(^|\\/)\\.env(?:\\.|$)/i.test(path)
       || /(^|\\/)(?:secrets?|credentials?)(\\/|$)/i.test(path)
       || /(^|\\/)node_modules(\\/|$)/i.test(path)
       || !/\\.(?:ts|tsx|js|jsx|json|md|ya?ml|css|scss|html|sql|sh|toml|xml)$/i.test(path)
-      || content.includes('\\0')) throw new Error('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
+      || content.includes('\0')) throw new Error('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
     if (seen.has(path)) throw new Error('PATCH_DUPLICATE_FILE_PATH');
     seen.add(path);
     bytes += Buffer.byteLength(content, 'utf8');
