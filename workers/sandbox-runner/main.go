@@ -49,60 +49,9 @@ type Response struct { Attestation Attestation `json:"attestation"`; Signature s
 type Record struct { Digest string `json:"digest"`; State string `json:"state"`; Response *Response `json:"response,omitempty"`; UpdatedAt string `json:"updatedAt"` }
 type Server struct { token, key, image, rootfs, state, runsc string; hosts map[string]bool; maxBundle int64; mu sync.Mutex; records map[string]Record }
 
-var shaRE=regexp.MustCompile(`^[a-f0-9]{64}package main
-
-import (
-	"archive/tar"
-	"compress/gzip"
-	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/hex"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
-	"net"
-	"net/http"
-	"net/url"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"regexp"
-	"sort"
-	"strconv"
-	"strings"
-	"sync"
-	"syscall"
-	"time"
-)
-
-type Limits struct { CPUMillis int `json:"cpuMillis"`; MemoryMiB int `json:"memoryMiB"`; PIDs int `json:"pids"`; TimeoutSeconds int `json:"timeoutSeconds"`; DiskMiB int `json:"diskMiB"` }
-type Request struct {
-	TenantID string `json:"tenantId"`; ApprovalID string `json:"approvalId"`; ResourceID string `json:"resourceId"`
-	ExecutionID string `json:"executionId"`; WorkerID string `json:"workerId"`; SourceRevision string `json:"sourceRevision"`
-	SourceBundleURL string `json:"sourceBundleUrl"`; SourceBundleSHA256 string `json:"sourceBundleSha256"`
-	ImageDigest string `json:"imageDigest"`; Operation string `json:"operation"`; ExecutionDigest string `json:"executionDigest"`
-	Limits Limits `json:"limits"`
-}
-type Attestation struct {
-	ApprovalID string `json:"approvalId"`; ResourceID string `json:"resourceId"`; ExecutionDigest string `json:"executionDigest"`
-	WorkerID string `json:"workerId"`; ExecutionID string `json:"executionId"`; TenantID string `json:"tenantId"`
-	SourceRevision string `json:"sourceRevision"`; SourceBundleSHA256 string `json:"sourceBundleSha256"`
-	ImageDigest string `json:"imageDigest"`; Operation string `json:"operation"`; StartedAt string `json:"startedAt"`
-	FinishedAt string `json:"finishedAt"`; ExitCode int `json:"exitCode"`; StdoutSHA256 string `json:"stdoutSha256"`
-	StderrSHA256 string `json:"stderrSha256"`; SandboxProfile string `json:"sandboxProfile"`
-	NetworkEgress bool `json:"networkEgress"`; ReadOnlyRootFilesystem bool `json:"readOnlyRootFilesystem"`
-	HostMounts bool `json:"hostMounts"`; Privileged bool `json:"privileged"`; AllCapabilitiesDropped bool `json:"allCapabilitiesDropped"`
-}
-type Response struct { Attestation Attestation `json:"attestation"`; Signature string `json:"signature"` }
-type Record struct { Digest string `json:"digest"`; State string `json:"state"`; Response *Response `json:"response,omitempty"`; UpdatedAt string `json:"updatedAt"` }
-type Server struct { token, key, image, rootfs, state, runsc string; hosts map[string]bool; maxBundle int64; mu sync.Mutex; records map[string]Record }
-
-)
+var shaRE=regexp.MustCompile(`^[a-f0-9]{64}$`)
 var revRE=regexp.MustCompile(`^[a-fA-F0-9]{40,64}$`)
-var uuidRE=regexp.MustCompile(`^[0-9a-fA-F-]{36}$`)
+var uuidRE=regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}`)
 
 func canonical(v any) []byte {
 	switch x:=v.(type) {
