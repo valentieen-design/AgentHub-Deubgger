@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { PoolClient } from 'pg';
-import { enqueueDiagnosticRun, claimWorkItem, completeWorkItem, extendWorkItemLease, retryWorkItem } from '../../apps/api/src/work-queue/postgres-queue';
+import { enqueueDiagnosticRun, claimWorkItem, completeWorkItem, extendWorkItemLease, retryWorkItem, cancelQueuedWorkForRun } from '../../apps/api/src/work-queue/postgres-queue';
 
 function clientReturning<T>(rows: T[] = [], rowCount = rows.length) {
   const calls: Array<{ sql: string; values: unknown[] }> = [];
@@ -48,4 +48,11 @@ test('lease renewal requires the current unexpired lease token and caps duration
   assert.equal(await extendWorkItemLease(db, { id: 'job-1', leaseToken: 'token-1', leaseSeconds: 5000 }), true);
   assert.ok(db.calls[0].sql.includes('lease_expires_at > now()'));
   assert.equal(db.calls[0].values[2], 900);
+});
+
+test('run cancellation only cancels pending or leased work for the requested tenant', async () => {
+  const db = clientReturning([], 2);
+  assert.equal(await cancelQueuedWorkForRun(db, { tenantId: 'tenant-a', runId: 'run-a' }), 2);
+  assert.match(db.calls[0].sql, /tenant_id = \\$1 AND run_id = \\$2/);
+  assert.match(db.calls[0].sql, /status IN \\('queued','leased'\\)/);
 });
