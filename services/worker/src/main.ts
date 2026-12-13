@@ -420,7 +420,7 @@ async function executeRepositoryPatch(item: WorkItem): Promise<void> {
   }
   const transitioned = await pool.query<{ transitioned: boolean }>(
     `SELECT public.transition_repository_patch_execution(
-       $1::uuid,$2::uuid,ARRAY['prepared','applying']::text[],'applying',$3::jsonb
+       $1::uuid,$2::uuid,ARRAY['prepared','applying','unknown']::text[],'applying',$3::jsonb
      ) AS transitioned`,
     [executionId,item.tenant_id,JSON.stringify({ workItemId:item.id,workerId,attempt:item.attempts,patchDigest })]
   );
@@ -555,11 +555,17 @@ async function retry(item: WorkItem, error: unknown): Promise<void> {
     }
     if (result.rows[0]?.status === 'dead_letter' && item.kind === 'repository_patch'
       && typeof item.payload.executionId === 'string') {
+      const terminal = terminalPatchError;
       await client.query(
         `SELECT public.transition_repository_patch_execution(
-          $1::uuid,$2::uuid,ARRAY['prepared','applying']::text[],'failed',$3::jsonb
+          $1::uuid,$2::uuid,$3::text[],$4::text,$5::jsonb
         )`,
-        [item.payload.executionId,item.tenant_id,JSON.stringify({ errorCode:code, workItemId:item.id, attempt:item.attempts })]
+        [
+          item.payload.executionId,item.tenant_id,
+          terminal ? ['prepared','applying'] : ['applying','unknown'],
+          terminal ? 'failed' : 'unknown',
+          JSON.stringify({ errorCode:code, workItemId:item.id, attempt:item.attempts })
+        ]
       );
     }
     if (result.rows[0]?.status === 'dead_letter') {
