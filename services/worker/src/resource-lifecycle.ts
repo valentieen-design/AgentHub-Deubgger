@@ -15,7 +15,7 @@ const cleanupNames:Record<ResourceKind,string[]> = {
   listener:['removeEventListener'],
   worker:['terminate'],
   websocket:['close'],
-  stream:['close','destroy']
+  stream:['destroy']
 };
 
 export function inspectResourceLifecycle(files:ResourceSourceFile[]) {
