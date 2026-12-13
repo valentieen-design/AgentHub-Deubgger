@@ -16,7 +16,9 @@
 - Workflow run state machine.
 - PostgreSQL-backed durable work queue with tenant-scoped jobs, atomic `FOR UPDATE SKIP LOCKED` claims, bounded leases, lease renewal, lease-token completion, retry scheduling, cancellation and dead-letter handling. Diagnostic run creation enqueues its work item in the same database transaction.
 - Dedicated worker process with a separate database principal, atomic job claims, lease-token guarded completion, retry/dead-letter handling, graceful shutdown and durable diagnostic run events.
-- First deterministic D1 adapter validates source-revision reference syntax and records a SHA-256 evidence digest. It explicitly reports that repository content has not yet been fetched; it does not claim source-code analysis.
+- First deterministic D1 adapter validates source-revision syntax and records a SHA-256 evidence digest.
+- GitHub App execution-plane integration: worker signs short-lived App JWTs, exchanges them for installation access tokens, retrieves the connected repository and pinned commit, and inventories the recursive Git tree. Repository contents remain unexecuted and are not yet downloaded for static analysis.
+- Repository inventory evidence includes pinned commit/tree IDs, file counts, extension-based language hints, explicit truncation/coverage limitations and a SHA-256 digest. GitHub credentials remain worker-only.
 - Tenant-scoped diagnostic run event timeline API: `GET /v1/projects/:projectId/runs/:runId/events`.
 - Repair acceptance gate requiring reproduction, tests, security checks, independent verifier, patch hash and pinned source revision.
 - Tenant/autonomy policy evaluator with deny-by-default boundaries.
