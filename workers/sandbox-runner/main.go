@@ -51,7 +51,7 @@ type Server struct { token, key, image, rootfs, state, runsc string; hosts map[s
 
 var shaRE=regexp.MustCompile(`^[a-f0-9]{64}$`)
 var revRE=regexp.MustCompile(`^[a-fA-F0-9]{40,64}$`)
-var uuidRE=regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}`)
+var uuidRE=regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 
 func canonical(v any) []byte {
 	switch x:=v.(type) {
