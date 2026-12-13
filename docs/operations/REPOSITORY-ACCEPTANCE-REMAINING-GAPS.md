@@ -56,7 +56,13 @@ The database-backed ledger does not replace the separate hardened microVM runner
 
 ### 3. Approved repository mutation and patch execution
 
-No repository-write or patch executor is considered implemented merely because governance approvals and policy contracts exist.
+**Repository patch proposal executor implemented:** the API queues bounded file replacements against a successful pinned diagnostic run; the worker revalidates the exact payload digest and GitHub installation/base binding, consumes a distinct `repository_write` grant, and creates an `agenthub/<executionId>` branch/commit using the GitHub App. The execution ledger, status API, transition events and evidence are tenant-scoped. Retries accept only the exact execution/digest/base binding. The executor never merges or deploys.
+
+Remaining before production:
+- Verify GitHub App permission configuration and installation scope with a real test installation.
+- Enforce protected-branch and ruleset policy; verify branch creation is allowed without default-branch write.
+- Add independent patch review/verification and console review workflow before any merge.
+- Test approval races, expiry, tenant mismatch, repository mismatch, stale base SHA, changed patch digest, API timeout, duplicate dispatch and remote branch recovery against a dedicated test repository.
 
 Before adding mutation:
 - Define exact actions and resource identifiers, immutable base commit, patch digest and target repository/ref.
