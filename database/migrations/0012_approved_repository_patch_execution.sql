@@ -43,8 +43,9 @@ CREATE POLICY repository_patch_execution_tenant_isolation
 
 CREATE TABLE repository_patch_execution_events (
   id bigserial PRIMARY KEY,
-  execution_id uuid NOT NULL REFERENCES repository_patch_executions(execution_id) ON DELETE CASCADE,
+  execution_id uuid NOT NULL,
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, execution_id) REFERENCES repository_patch_executions(tenant_id, execution_id) ON DELETE CASCADE,
   from_state text,
   to_state text NOT NULL,
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
