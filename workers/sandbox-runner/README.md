@@ -80,7 +80,7 @@ Before enabling the endpoint, prove from the runner itself: isolation profile en
 
 ## Runner daemon implementation status
 
-A daemon implementation is being added under this directory. The required runtime is gVisor `runsc`; it must be installed and independently verified on a dedicated Linux host. The daemon must never fall back to host execution. The rootfs is provisioned offline, digest-pinned, and contains fixed entrypoints at `/opt/agenthub/entrypoints/{test,build,lint}`. Requests cannot choose an executable, shell command, arguments, image, environment or mounts.
+The daemon implementation is present under this directory. The required runtime is gVisor `runsc`; it must be installed and independently verified on a dedicated Linux host. The daemon must never fall back to host execution. The rootfs is provisioned offline, digest-pinned, and contains fixed entrypoints at `/opt/agenthub/entrypoints/{test,build,lint}`. Requests cannot choose an executable, shell command, arguments, image, environment or mounts.
 
 Before production enablement, test network/DNS denial, namespaces, seccomp, privilege escalation, host filesystem visibility, process-tree kill, cgroup quotas, disk/output exhaustion, archive traversal and links, SSRF/redirects, concurrent idempotency, crash recovery, key rotation and cross-tenant isolation on the exact host/kernel/runsc/rootfs build. Obtain an independent security review. HMAC attestation authenticates the daemon's statement; it does not prove the kernel or hypervisor is vulnerability-free.
 
