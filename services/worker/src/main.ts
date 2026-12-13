@@ -193,10 +193,11 @@ async function executeDiagnostic(item: WorkItem): Promise<void> {
         workItemId: item.id, ...evidence
       });
       await client.query(
-        `INSERT INTO evidence_objects (tenant_id, run_id, kind, object_uri, sha256, metadata)
-         VALUES ($1, $2, 'diagnostic_result', $3, $4, $5::jsonb)`,
+        `INSERT INTO evidence_objects (tenant_id, run_id, kind, object_uri, sha256, metadata, payload)
+         VALUES ($1, $2, 'diagnostic_result', $3, $4, $5::jsonb, $6::jsonb)`,
         [item.tenant_id, item.run_id, `postgres://diagnostic_run_events/${eventId}`, evidence.sha256,
-         JSON.stringify({ eventId, adapter: evidence.adapter, dimension: evidence.dimension, check: evidence.check })]
+         JSON.stringify({ eventId, adapter: evidence.adapter, dimension: evidence.dimension, check: evidence.check }),
+         JSON.stringify(evidence)]
       );
       dimensions.push({ dimension: evidence.dimension, outcome: evidence.outcome });
     }
