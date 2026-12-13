@@ -3,11 +3,12 @@ import { DatabaseModule } from '../database/database.module';
 import { HealthController } from './health.controller';
 import { PlatformController } from './platform.controller';
 import { ProjectsController } from '../projects/projects.controller';
+import { DiagnosticRunsController } from '../projects/diagnostic-runs.controller';
 import { OidcAuthGuard } from '../auth/oidc-auth.guard';
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [HealthController, PlatformController, ProjectsController],
+  controllers: [HealthController, PlatformController, ProjectsController, DiagnosticRunsController],
   providers: [OidcAuthGuard],
 })
 export class AppModule {}
