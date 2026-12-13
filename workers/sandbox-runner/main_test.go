@@ -42,6 +42,6 @@ func TestRootfsTreeHashDetectsContentChanges(t *testing.T) {
   root:=t.TempDir(); file:=filepath.Join(root,"entrypoint"); if e:=os.WriteFile(file,[]byte("trusted"),0500);e!=nil{t.Fatal(e)}
   one,e:=treeHash(root);if e!=nil{t.Fatal(e)};two,e:=treeHash(root);if e!=nil{t.Fatal(e)}
   if one!=two{t.Fatal("rootfs hash is not deterministic")}
-  if e=os.WriteFile(file,[]byte("modified"),0500);e!=nil{t.Fatal(e)}
+  if e=os.Chmod(file,0600);e!=nil{t.Fatal(e)}; if e=os.WriteFile(file,[]byte("modified"),0600);e!=nil{t.Fatal(e)}
   three,e:=treeHash(root);if e!=nil{t.Fatal(e)};if one==three{t.Fatal("rootfs hash did not detect modification")}
 }
