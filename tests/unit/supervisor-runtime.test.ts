@@ -66,3 +66,18 @@ test('rejects malformed model output and over-budget plans', async () => {
   await assert.rejects(() => runtime('not json').plan('Inspect this source revision.'), /SUPERVISOR_PLAN_NOT_VALID_JSON/);
   await assert.rejects(() => runtime(JSON.stringify(plan), { maxTasks: 1 }).plan('Inspect this source revision.'), /SUPERVISOR_PLAN_SHAPE_INVALID/);
 });
+
+test('enforces the supervisor deadline even when a handler ignores its abort signal', async () => {
+  const supervisor = runtime(JSON.stringify({ version: 1, tasks: [plan.tasks[0]] }), { maxExecutionMs: 1000 });
+  await assert.rejects(() => supervisor.run({
+    runId: 'run-timeout',
+    request: 'Inspect this source revision within the execution budget.',
+    handlers: {
+      'debugging-specialist': async () => new Promise<string>(() => undefined),
+    },
+  }), /SUPERVISOR_EXECUTION_BUDGET_EXCEEDED/);
+});
+
+test('rejects unsafe supervisor budget configuration', () => {
+  assert.throws(() => runtime(JSON.stringify(plan), { maxExecutionMs: 1 }), /SUPERVISOR_EXECUTION_BUDGET_INVALID/);
+});
