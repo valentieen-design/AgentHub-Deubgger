@@ -57,9 +57,6 @@ resource "hcloud_firewall" "runner" {
     destination_ips = ["0.0.0.0/0", "::/0"]
   }
 
-  apply_to {
-    label_selector = "agenthub-runner=true"
-  }
 }
 
 resource "hcloud_server" "runner" {
@@ -78,6 +75,11 @@ resource "hcloud_server" "runner" {
   delete_protection  = true
   rebuild_protection = true
   firewall_ids       = [hcloud_firewall.runner.id]
+
+  public_net {
+    ipv4_enabled = true
+    ipv6_enabled = false
+  }
 
   user_data = <<-CLOUD_CONFIG
     #cloud-config
@@ -101,8 +103,9 @@ resource "hcloud_server" "runner" {
   CLOUD_CONFIG
 
   network {
-    network_id = hcloud_network.runner.id
-    ip         = "10.88.1.10"
+    subnet_id = hcloud_network_subnet.runner.id
+    ip        = "10.88.1.10"
+    alias_ips = []
   }
 
   depends_on = [hcloud_network_subnet.runner]
