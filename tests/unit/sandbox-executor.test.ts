@@ -28,6 +28,7 @@ const config: SandboxExecutorConfig = {
   bearerToken: 'test-runner-token',
   attestationKey: key,
   imageDigest: request.imageDigest,
+  artifactHosts: ['artifacts.example.test'],
   limits: { cpuMillis: 1000, memoryMiB: 512, pids: 64, timeoutSeconds: 120, diskMiB: 512 }
 };
 
