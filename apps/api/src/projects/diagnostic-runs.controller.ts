@@ -1,0 +1,83 @@
+import {
+  BadRequestException,
+  Controller,
+  ForbiddenException,
+  Get,
+  NotFoundException,
+  Param,
+  Post,
+  Req,
+  Body,
+  UseGuards,
+} from '@nestjs/common';
+import { OidcAuthGuard } from '../auth/oidc-auth.guard';
+import { AuthenticatedRequest } from '../auth/auth.types';
+import { DatabaseService } from '../database/database.service';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+@Controller('/v1/projects/:projectId/runs')
+@UseGuards(OidcAuthGuard)
+export class DiagnosticRunsController {
+  constructor(private readonly database: DatabaseService) {}
+
+  @Get()
+  async list(@Req() request: AuthenticatedRequest, @Param('projectId') projectId: string) {
+    const principal = this.principal(request);
+    this.assertUuid(projectId, 'INVALID_PROJECT_ID');
+    return this.database.withTenant(principal, async (client) => {
+      const project = await client.query('SELECT id FROM projects WHERE tenant_id = $1 AND id = $2', [principal.tenantId, projectId]);
+      if (!project.rowCount) throw new NotFoundException('PROJECT_NOT_FOUND');
+      const result = await client.query(
+        'SELECT id, project_id, source_revision, status, attempt, policy_version, created_at, updated_at FROM diagnostic_runs WHERE tenant_id = $1 AND project_id = $2 ORDER BY created_at DESC LIMIT 100',
+        [principal.tenantId, projectId],
+      );
+      return { runs: result.rows };
+    });
+  }
+
+  @Post()
+  async create(
+    @Req() request: AuthenticatedRequest,
+    @Param('projectId') projectId: string,
+    @Body() body: unknown,
+  ) {
+    const principal = this.principal(request);
+    this.assertUuid(projectId, 'INVALID_PROJECT_ID');
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new BadRequestException('INVALID_DIAGNOSTIC_RUN_BODY');
+    }
+    const revision = (body as Record<string, unknown>).sourceRevision;
+    if (typeof revision !== 'string' || revision.trim().length < 7 || revision.trim().length > 128) {
+      throw new BadRequestException('SOURCE_REVISION_REQUIRED');
+    }
+
+    return this.database.withTenant(principal, async (client, membership) => {
+      if (!['owner', 'admin', 'engineer'].includes(membership.role)) {
+        throw new ForbiddenException('DIAGNOSTIC_RUN_CREATE_FORBIDDEN');
+      }
+      const project = await client.query('SELECT id FROM projects WHERE tenant_id = $1 AND id = $2', [principal.tenantId, projectId]);
+      if (!project.rowCount) throw new NotFoundException('PROJECT_NOT_FOUND');
+
+      const created = await client.query(
+        "INSERT INTO diagnostic_runs (tenant_id, project_id, source_revision, status, policy_version) VALUES ($1, $2, $3, 'queued', 'baseline-v1') RETURNING id, project_id, source_revision, status, attempt, policy_version, created_at, updated_at",
+        [principal.tenantId, projectId, revision.trim()],
+      );
+      const run = created.rows[0];
+      await client.query(
+        'INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, decision, details) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)',
+        [principal.tenantId, membership.userId, 'diagnostic_run.create', 'diagnostic_run', run.id, 'allowed', JSON.stringify({ projectId, sourceRevision: run.source_revision })],
+      );
+      return { run };
+    });
+  }
+
+  private principal(request: AuthenticatedRequest) {
+    if (!request.auth) throw new ForbiddenException('AUTHENTICATED_PRINCIPAL_REQUIRED');
+    return request.auth;
+  }
+
+  private assertUuid(value: string, code: string) {
+    if (!UUID.test(value)) throw new BadRequestException(code);
+  }
+}
