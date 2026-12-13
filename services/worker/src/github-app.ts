@@ -88,7 +88,7 @@ export async function inspectGitHubRepository(input: {
     .map((entry) => ({ path: entry.path, size: entry.size ?? 0, sha: entry.sha }))
     .slice(0, 20_000);
   const sourceCandidates = files.filter((file) =>
-    /\\.(ts|tsx|js|jsx)$/i.test(file.path) && file.size > 0 && file.size <= 512 * 1024
+    /\.(ts|tsx|js|jsx)$/i.test(file.path) && file.size > 0 && file.size <= 512 * 1024
   ).slice(0, 100);
   const sourceFiles: GitHubRepositorySnapshot['sourceFiles'] = [];
   let downloadedBytes = 0;
@@ -99,7 +99,7 @@ export async function inspectGitHubRepository(input: {
       token
     );
     if (blob.encoding !== 'base64') continue;
-    const content = Buffer.from(blob.content.replace(/\\s/g, ''), 'base64').toString('utf8');
+    const content = Buffer.from(blob.content.replace(/\s/g, ''), 'base64').toString('utf8');
     const bytes = Buffer.byteLength(content, 'utf8');
     if (downloadedBytes + bytes > 5 * 1024 * 1024) break;
     sourceFiles.push({ path: file.path, sha: file.sha, content });
