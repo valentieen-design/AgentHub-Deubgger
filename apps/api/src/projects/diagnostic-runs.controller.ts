@@ -74,6 +74,69 @@ export class DiagnosticRunsController {
     });
   }
 
+
+  @Get(':runId')
+  async getOne(
+    @Req() request: AuthenticatedRequest,
+    @Param('projectId') projectId: string,
+    @Param('runId') runId: string,
+  ) {
+    const principal = this.principal(request);
+    this.assertUuid(projectId, 'INVALID_PROJECT_ID');
+    this.assertUuid(runId, 'INVALID_RUN_ID');
+    return this.database.withTenant(principal, async (client) => {
+      const result = await client.query(
+        `SELECT id, project_id, source_revision, status, attempt, policy_version, created_at, updated_at
+         FROM diagnostic_runs WHERE tenant_id = $1 AND project_id = $2 AND id = $3 LIMIT 1`,
+        [principal.tenantId, projectId, runId],
+      );
+      if (!result.rows[0]) throw new NotFoundException('DIAGNOSTIC_RUN_NOT_FOUND');
+      return { run: result.rows[0] };
+    });
+  }
+
+  @Post(':runId/cancel')
+  async cancel(
+    @Req() request: AuthenticatedRequest,
+    @Param('projectId') projectId: string,
+    @Param('runId') runId: string,
+  ) {
+    const principal = this.principal(request);
+    this.assertUuid(projectId, 'INVALID_PROJECT_ID');
+    this.assertUuid(runId, 'INVALID_RUN_ID');
+    return this.database.withTenant(principal, async (client, membership) => {
+      if (!['owner', 'admin', 'engineer'].includes(membership.role)) {
+        throw new ForbiddenException('DIAGNOSTIC_RUN_CANCEL_FORBIDDEN');
+      }
+      const result = await client.query(
+        `UPDATE diagnostic_runs SET status = 'cancelled', updated_at = now()
+         WHERE tenant_id = $1 AND project_id = $2 AND id = $3
+           AND status IN ('queued','planning','running','verifying','awaiting_approval')
+         RETURNING id, project_id, source_revision, status, attempt, policy_version, created_at, updated_at`,
+        [principal.tenantId, projectId, runId],
+      );
+      if (!result.rows[0]) {
+        const exists = await client.query(
+          'SELECT id FROM diagnostic_runs WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
+          [principal.tenantId, projectId, runId],
+        );
+        if (!exists.rowCount) throw new NotFoundException('DIAGNOSTIC_RUN_NOT_FOUND');
+        throw new BadRequestException('DIAGNOSTIC_RUN_NOT_CANCELLABLE');
+      }
+      await client.query(
+        `UPDATE work_items SET status = 'cancelled', lease_owner = NULL, lease_token = NULL,
+           lease_expires_at = NULL, updated_at = now()
+         WHERE tenant_id = $1 AND run_id = $2 AND status IN ('queued','leased')`,
+        [principal.tenantId, runId],
+      );
+      await client.query(
+        'INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, decision, details) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)',
+        [principal.tenantId, membership.userId, 'diagnostic_run.cancel', 'diagnostic_run', runId, 'allowed', JSON.stringify({ projectId })],
+      );
+      return { run: result.rows[0] };
+    });
+  }
+
   private principal(request: AuthenticatedRequest) {
     if (!request.auth) throw new ForbiddenException('AUTHENTICATED_PRINCIPAL_REQUIRED');
     return request.auth;
