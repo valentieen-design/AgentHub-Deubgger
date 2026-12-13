@@ -35,7 +35,7 @@ export interface SupervisorRunResult {
   model: { provider: string; name: string };
 }
 
-const allowedAgents = new Set(SPECIALIST_AGENTS.filter((agent) => agent.id !== 'supervisor').map((agent) => agent.id));
+const allowedAgents = new Set<string>(SPECIALIST_AGENTS.filter((agent) => agent.id !== 'supervisor').map((agent) => agent.id));
 const idPattern = /^[a-z][a-z0-9-]{1,47}$/;
 
 export function validateSupervisorPlan(value: unknown, limits: SupervisorLimits = {}): SupervisorPlan {
@@ -143,7 +143,8 @@ export class SupervisorRuntime {
     while (pending.length) {
       const index = pending.findIndex((task) => task.dependsOn.every((dependency) => outputs.has(dependency)));
       if (index < 0) throw new Error('SUPERVISOR_DEPENDENCY_DEADLOCK');
-      const [task] = pending.splice(index, 1);
+      const task = pending.splice(index, 1)[0];
+      if (!task) throw new Error('SUPERVISOR_TASK_NOT_FOUND');
       const handler = input.handlers[task.agentId];
       if (!handler) throw new Error('SPECIALIST_HANDLER_NOT_REGISTERED:' + task.agentId);
       const remaining = deadline - Date.now();
