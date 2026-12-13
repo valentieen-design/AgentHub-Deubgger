@@ -83,7 +83,8 @@ export function inspectDependencyReproducibility(files: LockfileSource[]) {
 
   const evidence = {
     adapter: 'static-dependency-reproducibility',
-    dimension: 'D5',
+    dimensionMappingVersion: 'agenthub-12d-v1',
+    dimension: 'D12',
     check: 'package_manager_and_lockfile_consistency',
     outcome: findings.some(item => item.severity === 'error') ? 'failed' : findings.length ? 'warning' : 'passed',
     manifestsFound: manifests.length,
