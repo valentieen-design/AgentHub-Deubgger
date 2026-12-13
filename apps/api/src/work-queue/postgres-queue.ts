@@ -12,11 +12,11 @@ export interface ClaimedWorkItem {
 
 export async function enqueueDiagnosticRun(
   client: PoolClient,
-  input: { tenantId: string; runId: string; sourceRevision: string },
+  input: { tenantId: string; runId: string; sourceRevision: string; repositoryConnectionId?: string },
 ): Promise<void> {
   await client.query(
     "INSERT INTO work_items (tenant_id, run_id, kind, payload) VALUES ($1, $2, 'diagnostic_run', $3::jsonb) ON CONFLICT (tenant_id, run_id, kind) DO NOTHING",
-    [input.tenantId, input.runId, JSON.stringify({ sourceRevision: input.sourceRevision })],
+    [input.tenantId, input.runId, JSON.stringify({ sourceRevision: input.sourceRevision, repositoryConnectionId: input.repositoryConnectionId })],
   );
 }
 
