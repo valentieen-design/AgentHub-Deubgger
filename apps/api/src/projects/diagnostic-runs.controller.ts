@@ -6,7 +6,8 @@ import {
   Get,
   Headers,
   NotFoundException,
-  TooManyRequestsException,
+  HttpException,
+  HttpStatus,
   Param,
   Post,
   Req,
@@ -125,14 +126,14 @@ export class DiagnosticRunsController {
       );
       const entitlement = reservation.rows[0];
       if (!entitlement?.allowed) {
-        throw new TooManyRequestsException({
+        throw new HttpException({
           code: entitlement?.reason ?? 'TENANT_USAGE_RESERVATION_FAILED',
           acceptedRuns: entitlement?.accepted_runs ?? 0,
           monthlyLimit: entitlement?.run_limit ?? null,
           queuedJobs: entitlement?.queued_jobs ?? null,
           queueLimit: entitlement?.queue_limit ?? null,
           periodStart: entitlement?.period_start ?? null,
-        });
+        }, HttpStatus.TOO_MANY_REQUESTS);
       }
       await enqueueDiagnosticRun(client, { tenantId: principal.tenantId, runId: run.id, sourceRevision: run.source_revision, ...(typeof repositoryConnectionId === 'string' ? { repositoryConnectionId } : {}) });
       await client.query(
