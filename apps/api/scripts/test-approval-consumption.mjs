@@ -74,7 +74,7 @@ try {
     "  has_table_privilege('agenthub_worker','public.repository_patch_executions','UPDATE') AS can_update_patch_ledger,",
     "  has_table_privilege('agenthub_worker','public.repository_patch_execution_events','INSERT') AS can_append_patch_events,",
     "  has_function_privilege('agenthub_worker','public.transition_repository_patch_execution(uuid,uuid,text[],text,jsonb)','EXECUTE') AS can_transition_patch"
-  ].join('\\n'));
+  ].join('\n'));
   assert.equal(patchPermissions.rows[0].can_update_patch_ledger, true);
   assert.equal(patchPermissions.rows[0].can_append_patch_events, true);
   assert.equal(patchPermissions.rows[0].can_transition_patch, true);
