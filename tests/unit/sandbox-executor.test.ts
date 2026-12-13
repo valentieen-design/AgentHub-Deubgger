@@ -63,7 +63,7 @@ function signed(attestation: SandboxAttestation) {
   return { attestation, signature: createHmac('sha256', key).update(canonical).digest('hex') };
 }
 
-function dependencies(consumed = true, fetcher: typeof fetch = async () => new Response(JSON.stringify(signed(validAttestation())), { status: 200 })) {
+function dependencies(consumed = true, fetcher: typeof fetch = async () => new Response(JSON.stringify(signed(validAttestation())), { status: 200 }), statusFetcher?: typeof fetch) {
   const calls: string[] = [];
   return {
     calls,
@@ -77,6 +77,13 @@ function dependencies(consumed = true, fetcher: typeof fetch = async () => new R
       }
     },
     fetcher: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      if (method === 'GET') {
+        calls.push('status');
+        assert.match(new URL(String(input)).pathname, /^\\/v1\\/executions\\//);
+        assert.equal(init?.redirect, 'error');
+        return statusFetcher ? statusFetcher(input as RequestInfo, init) : new Response(null, { status: 404 });
+      }
       calls.push('dispatch');
       assert.equal(new URL(String(input)).pathname, '/v1/executions');
       assert.equal(init?.redirect, 'error');
@@ -97,7 +104,7 @@ test('approved sandbox consumes grant before dispatch and accepts a bound attest
   const deps = dependencies();
   const result = await executeApprovedSandbox(request, config, deps);
   assert.equal(result.executionId, request.executionId);
-  assert.deepEqual(deps.calls, ['approval', 'dispatch']);
+  assert.deepEqual(deps.calls, ['approval', 'status', 'dispatch']);
 });
 
 test('sandbox never dispatches when approval is absent, expired or already consumed', async () => {
@@ -128,7 +135,7 @@ test('sandbox rejects unsigned, tampered and isolation-weak attestations', async
 test('sandbox does not retry a consumed grant after dispatch failure', async () => {
   const deps = dependencies(true, async () => { throw new Error('connection reset'); });
   await assert.rejects(executeApprovedSandbox(request, config, deps), /SANDBOX_DISPATCH_FAILED_GRANT_CONSUMED/);
-  assert.deepEqual(deps.calls, ['approval', 'dispatch']);
+  assert.deepEqual(deps.calls, ['approval', 'status', 'dispatch']);
 });
 
 test('sandbox rejects a correctly signed attestation from a different worker', async () => {
