@@ -37,7 +37,7 @@ CREATE INDEX repository_patch_execution_state_idx
   WHERE state IN ('prepared','applying');
 
 CREATE FUNCTION public.prevent_repository_patch_intent_mutation()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $patch$
 BEGIN
   IF NEW.execution_id <> OLD.execution_id
     OR NEW.tenant_id <> OLD.tenant_id
@@ -56,7 +56,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$patch$;
 CREATE TRIGGER repository_patch_intent_immutable
   BEFORE UPDATE ON repository_patch_executions
   FOR EACH ROW EXECUTE FUNCTION public.prevent_repository_patch_intent_mutation();
