@@ -28,7 +28,8 @@ export function inspectTypeScriptSyntax(files: SourceTextFile[]) {
       true,
       scriptKind
     );
-    for (const diagnostic of source.parseDiagnostics) {
+    const parseDiagnostics = (source as ts.SourceFile & { parseDiagnostics: readonly ts.Diagnostic[] }).parseDiagnostics;
+    for (const diagnostic of parseDiagnostics) {
       const position = diagnostic.start ?? 0;
       const location = source.getLineAndCharacterOfPosition(position);
       findings.push({
