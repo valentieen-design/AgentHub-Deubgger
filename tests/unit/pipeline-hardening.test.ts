@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inspectPipelineHardening } from '../../services/worker/src/pipeline-hardening';
 
-test('D6 flags unpinned actions, missing permissions and risky workflow triggers', () => {
+test('D12 flags unpinned actions, missing permissions and risky workflow triggers', () => {
   const result = inspectPipelineHardening([{
     path: '.github/workflows/build.yml',
     sha: 'a'.repeat(40),
@@ -17,7 +17,7 @@ test('D6 flags unpinned actions, missing permissions and risky workflow triggers
       '        persist-credentials: true'
     ].join('\n')
   }]);
-  assert.equal(result.dimension, 'D6');
+  assert.equal(result.dimension, 'D12');
   assert.equal(result.outcome, 'warning');
   assert.ok(result.findings.some(item => item.code === 'WORKFLOW_PERMISSIONS_UNDECLARED'));
   assert.ok(result.findings.some(item => item.code === 'PULL_REQUEST_TARGET_TRIGGER'));
@@ -25,7 +25,7 @@ test('D6 flags unpinned actions, missing permissions and risky workflow triggers
   assert.ok(result.findings.some(item => item.code === 'CHECKOUT_CREDENTIALS_PERSIST'));
 });
 
-test('D6 checks container user and mutable base image', () => {
+test('D12 checks container user and mutable base image', () => {
   const result = inspectPipelineHardening([{
     path: 'Dockerfile',
     sha: 'b'.repeat(40),
@@ -37,7 +37,7 @@ test('D6 checks container user and mutable base image', () => {
   assert.ok(result.findings.some(item => item.code === 'PIPE_TO_SHELL'));
 });
 
-test('D6 reports not applicable if no pipeline or container files are available', () => {
+test('D12 reports not applicable if no pipeline or container files are available', () => {
   const result = inspectPipelineHardening([]);
   assert.equal(result.outcome, 'not_applicable');
 });
