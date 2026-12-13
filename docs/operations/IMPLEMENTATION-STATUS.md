@@ -1,7 +1,7 @@
 # Implementation status
 
 ## Implemented in the foundation branch
-- Next.js/React console shell and initial responsive navigation/dashboard.
+- Next.js/React console with responsive control-plane navigation, immersive overview, animated system motif, keyboard command palette (⌘/Ctrl+K), module navigation, onboarding dialog and explicit local-preview/readiness states. Module screens are navigation shells; they are not yet connected to live service APIs.
 - NestJS API bootstrap with liveness and dependency readiness endpoints.
 - PostgreSQL connection pool, health check and transaction-safe tenant context helper.
 - Migration runner with advisory locking, checksums and transactional migration execution. Migrations have not yet been run against a provisioned database.
@@ -24,10 +24,12 @@
 - Repair acceptance gate requiring reproduction, tests, security checks, independent verifier, patch hash and pinned source revision.
 - Tenant/autonomy policy evaluator with deny-by-default boundaries.
 - APEX modality registry and test-definition contracts; modality runners are not implemented.
+- Enterprise target topology documented as 15 independently deployable machine services, with 15 candidate technology additions and explicit trust boundaries, contracts, data ownership and release gates. These are target architecture decisions, not deployed services.
 - CI workflow for typecheck, tests and build.
 
 ## Not implemented / not production-ready
 - User, tenant and membership provisioning lifecycle; invitation and role administration.
+- Live console authentication and API-backed project/run/evidence/agent/workflow screens. The current module pages clearly identify themselves as unconnected preview states.
 - GitHub/GitLab OAuth, repository installation, webhook signature verification and repository sync.
 - Horizontal worker pool orchestration, isolated sandbox execution, worker attestation and process/container-level resource enforcement. The current worker is a single-process D1 metadata adapter, not an untrusted-code sandbox.
 - Model gateway, model-provider integrations and actual autonomous agent execution.
