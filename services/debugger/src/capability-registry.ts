@@ -24,6 +24,15 @@ const IMPLEMENTED: Partial<Record<DiagnosticDimension, {
       'Only bounded source files retrieved from the pinned revision are inspected.'
     ]
   },
+  D3_SEMANTICS_TYPES: {
+    id: 'typescript-semantic-typecheck',
+    requiredTools: ['typescript-compiler', 'bounded-source-retrieval'],
+    evidenceTypes: ['type_diagnostic', 'semantic_diagnostic', 'source_location'],
+    limitations: [
+      'Experimental bounded in-memory TypeScript/JavaScript semantic checks; project tsconfig and external package declarations are not loaded.',
+      'Missing external module/type declaration diagnostics are excluded; this is not a complete project build.'
+    ]
+  },
   D10_CRYPTOGRAPHY: {
     id: 'static-cryptography-pattern-audit',
     requiredTools: ['bounded-source-retrieval', 'cryptographic-pattern-rules'],
