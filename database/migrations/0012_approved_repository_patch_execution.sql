@@ -22,7 +22,7 @@ CREATE TABLE repository_patch_executions (
   patch_digest char(64) NOT NULL CHECK (patch_digest ~ '^[a-f0-9]{64}$'),
   immutable_intent jsonb NOT NULL,
   state text NOT NULL DEFAULT 'prepared'
-    CHECK (state IN ('prepared','applying','completed','failed')),
+    CHECK (state IN ('prepared','applying','unknown','completed','failed')),
   resulting_commit_sha char(40) CHECK (resulting_commit_sha IS NULL OR resulting_commit_sha ~ '^[a-f0-9]{40}$'),
   last_error_code text,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -92,9 +92,10 @@ CREATE FUNCTION public.transition_repository_patch_execution(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE v_previous text;
 BEGIN
-  IF p_next_state NOT IN ('applying','completed','failed')
+  IF p_next_state NOT IN ('applying','unknown','completed','failed')
     OR p_expected_states IS NULL OR cardinality(p_expected_states)=0
-    OR (p_next_state='applying' AND NOT (p_expected_states <@ ARRAY['prepared','applying']::text[]))
+    OR (p_next_state='applying' AND NOT (p_expected_states <@ ARRAY['prepared','applying','unknown']::text[]))
+    OR (p_next_state='unknown' AND NOT (p_expected_states <@ ARRAY['applying','unknown']::text[]))
     OR (p_next_state='completed' AND (NOT (p_expected_states <@ ARRAY['applying']::text[])
       OR COALESCE(p_metadata->>'commitSha','') !~ '^[a-f0-9]{40}$'))
     OR (p_next_state='failed' AND NOT (p_expected_states <@ ARRAY['prepared','applying']::text[]))
@@ -106,7 +107,7 @@ BEGIN
   UPDATE repository_patch_executions
     SET state=p_next_state,
         resulting_commit_sha=CASE WHEN p_next_state='completed' THEN p_metadata->>'commitSha' ELSE resulting_commit_sha END,
-        last_error_code=CASE WHEN p_next_state='failed' THEN left(COALESCE(p_metadata->>'errorCode','PATCH_FAILED'),100) ELSE last_error_code END,
+        last_error_code=CASE WHEN p_next_state IN ('unknown','failed') THEN left(COALESCE(p_metadata->>'errorCode','PATCH_FAILED'),100) WHEN p_next_state='completed' THEN NULL ELSE last_error_code END,
         updated_at=clock_timestamp()
     WHERE execution_id=p_execution_id AND tenant_id=p_tenant_id AND state=v_previous;
   IF NOT FOUND THEN RETURN FALSE; END IF;
