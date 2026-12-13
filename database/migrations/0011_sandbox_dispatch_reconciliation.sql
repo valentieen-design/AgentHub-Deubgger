@@ -86,6 +86,15 @@ BEGIN
     RETURN FALSE;
   END IF;
 
+  SELECT state INTO v_previous_state
+  FROM sandbox_execution_dispatches
+  WHERE execution_id = p_execution_id
+    AND tenant_id = p_tenant_id
+    AND state = ANY(p_expected_states)
+  FOR UPDATE;
+
+  IF NOT FOUND THEN RETURN FALSE; END IF;
+
   UPDATE sandbox_execution_dispatches
   SET state = p_next_state,
       dispatch_attempts = dispatch_attempts + CASE WHEN p_next_state = 'dispatching' THEN 1 ELSE 0 END,
@@ -98,8 +107,7 @@ BEGIN
       updated_at = clock_timestamp()
   WHERE execution_id = p_execution_id
     AND tenant_id = p_tenant_id
-    AND state = ANY(p_expected_states)
-  RETURNING (SELECT unnest(p_expected_states) LIMIT 1) INTO v_previous_state;
+    AND state = v_previous_state;
 
   IF NOT FOUND THEN RETURN FALSE; END IF;
 
