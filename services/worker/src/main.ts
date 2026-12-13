@@ -1,9 +1,10 @@
 import { hostname } from 'node:os';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
 import { inspectRevisionReference } from './diagnostic-handler.js';
 import { inspectGitHubRepository } from './github-app.js';
 import { createRepositoryInventory } from './repository-diagnostic.js';
+import { inspectTypeScriptSyntax } from './typescript-syntax.js';
 
 interface WorkItem {
   id: string;
@@ -109,7 +110,11 @@ async function claim(): Promise<WorkItem | null> {
 async function execute(item: WorkItem): Promise<void> {
   const revision = item.payload?.sourceRevision;
   if (typeof revision !== 'string') throw new Error('SOURCE_REVISION_MISSING');
-  let evidence: ReturnType<typeof inspectRevisionReference> | ReturnType<typeof createRepositoryInventory>;
+  const evidenceItems: Array<{
+    adapter: string; dimension: string; check: string; outcome: string;
+    limitations: string[]; sha256: string; [key: string]: unknown;
+  }> = [];
+
   if (item.payload.repositoryConnectionId) {
     const connection = await pool.query<{ external_repo_id: string; credential_reference: string }>(
       `SELECT rc.external_repo_id, rc.credential_reference
@@ -127,21 +132,28 @@ async function execute(item: WorkItem): Promise<void> {
       installationId,
       pinnedRevision: revision
     });
-    evidence = createRepositoryInventory(snapshot);
+    evidenceItems.push(createRepositoryInventory(snapshot));
+    const syntax = inspectTypeScriptSyntax(snapshot.sourceFiles);
+    evidenceItems.push({
+      ...syntax,
+      sha256: createHash('sha256').update(JSON.stringify(syntax)).digest('hex')
+    });
   } else {
-    evidence = inspectRevisionReference({
+    evidenceItems.push(inspectRevisionReference({
       runId: item.run_id,
       sourceRevision: revision,
       attempt: item.attempts
-    });
+    }));
   }
+
+  const outcome = evidenceItems.some((evidence) => evidence.outcome === 'failed') ? 'failed' : 'succeeded';
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const run = await client.query(
       `UPDATE diagnostic_runs SET status = $3, updated_at = now()
        WHERE tenant_id = $1 AND id = $2 AND status = 'running' RETURNING id`,
-      [item.tenant_id, item.run_id, evidence.outcome === 'passed' ? 'succeeded' : 'failed']
+      [item.tenant_id, item.run_id, outcome]
     );
     const completed = await client.query(
       `UPDATE work_items SET status = 'completed', lease_owner = NULL, lease_token = NULL,
@@ -151,19 +163,23 @@ async function execute(item: WorkItem): Promise<void> {
     );
     if (!run.rowCount || !completed.rowCount) {
       await client.query('ROLLBACK');
-      return; // Cancelled or lease lost. Never overwrite a newer state.
+      return;
     }
-    const eventId = await appendEvent(client, item.tenant_id, item.run_id, 'diagnostic.dimension.completed', {
-      workItemId: item.id, ...evidence
-    });
-    await client.query(
-      `INSERT INTO evidence_objects (tenant_id, run_id, kind, object_uri, sha256, metadata)
-       VALUES ($1, $2, 'diagnostic_result', $3, $4, $5::jsonb)`,
-      [item.tenant_id, item.run_id, `postgres://diagnostic_run_events/${eventId}`, evidence.sha256,
-       JSON.stringify({ eventId, adapter: evidence.adapter, dimension: evidence.dimension, check: evidence.check })]
-    );
+    const dimensions: Array<{ dimension: string; outcome: string }> = [];
+    for (const evidence of evidenceItems) {
+      const eventId = await appendEvent(client, item.tenant_id, item.run_id, 'diagnostic.dimension.completed', {
+        workItemId: item.id, ...evidence
+      });
+      await client.query(
+        `INSERT INTO evidence_objects (tenant_id, run_id, kind, object_uri, sha256, metadata)
+         VALUES ($1, $2, 'diagnostic_result', $3, $4, $5::jsonb)`,
+        [item.tenant_id, item.run_id, `postgres://diagnostic_run_events/${eventId}`, evidence.sha256,
+         JSON.stringify({ eventId, adapter: evidence.adapter, dimension: evidence.dimension, check: evidence.check })]
+      );
+      dimensions.push({ dimension: evidence.dimension, outcome: evidence.outcome });
+    }
     await appendEvent(client, item.tenant_id, item.run_id, 'diagnostic.completed', {
-      outcome: evidence.outcome, coverage: ['D1'], limitations: evidence.limitations
+      outcome, coverage: dimensions, sourceRevision: revision
     });
     await client.query('COMMIT');
   } catch (error) {
