@@ -12,7 +12,7 @@ import { OidcAuthGuard } from '../auth/oidc-auth.guard';
 import { AuthenticatedRequest } from '../auth/auth.types';
 import { DatabaseService } from '../database/database.service';
 
-@Controller('/v1/projects')
+@Controller('projects')
 @UseGuards(OidcAuthGuard)
 export class ProjectsController {
   constructor(private readonly database: DatabaseService) {}
