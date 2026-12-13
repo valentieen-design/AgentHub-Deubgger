@@ -12,6 +12,7 @@ export function AgentWorkspacePanel() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -31,7 +32,7 @@ export function AgentWorkspacePanel() {
     }
     void load();
     return () => { active = false; };
-  }, [identity.accessToken, identity.user]);
+  }, [identity.accessToken, identity.user, reload]);
 
   if (!identity.configured) return <div className="connection-notice"><b>Identity provider not configured</b><p>Configure OIDC before accessing the tenant agent catalog.</p></div>;
   if (identity.loading) return <div className="projects-empty"><span className="loading-mark">◌</span><b>Checking identity session…</b></div>;
@@ -43,7 +44,7 @@ export function AgentWorkspacePanel() {
       <span className="module-state">CATALOG ONLY</span>
     </div>
     {error && <div className="connection-notice error"><b>Agent catalog unavailable</b><p>{error}</p></div>}
-    <div className="agent-catalog-head"><div><div className="overline">SPECIALIST DIRECTORY</div><h2>16 defined roles</h2><p>Role definitions are available. No model-backed agents are currently executing.</p></div><button className="button-secondary" disabled={loading} onClick={() => { setCatalog(null); setError(null); }}>Reset view</button></div>
+    <div className="agent-catalog-head"><div><div className="overline">SPECIALIST DIRECTORY</div><h2>16 defined roles</h2><p>Role definitions are available. No model-backed agents are currently executing.</p></div><button className="button-secondary" disabled={loading} onClick={() => setReload(value => value + 1)}>↻ Refresh</button></div>
     {loading && !catalog ? <div className="projects-empty"><span className="loading-mark">◌</span><b>Loading specialist directory…</b></div> : <div className="agent-catalog-grid">{(catalog?.agents ?? []).map(agent => <article className="surface agent-card" key={agent.id}><div className="agent-card-top"><span className="agent-avatar">✳</span><span className="module-state">DEFINED</span></div><h3>{agent.name}</h3><p>{agent.responsibility}</p><small>{agent.id}</small><div className="agent-card-foot"><span>Execution</span><b>Not connected</b></div></article>)}</div>}
   </section>;
 }
