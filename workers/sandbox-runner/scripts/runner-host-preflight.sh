@@ -63,7 +63,7 @@ if [[ -f "$env_file" ]]; then
   mode="$(stat -c '%a' "$env_file")"
   [[ "$owner" == "root" && "$mode" == "600" ]] && pass "runner environment file is root-owned mode 0600" || fail "runner environment file must be root-owned mode 0600"
   for key in RUNNER_BEARER_TOKEN RUNNER_ATTESTATION_KEY RUNNER_IMAGE_DIGEST RUNNER_ROOTFS RUNNER_ROOTFS_TREE_SHA256 RUNNER_ARTIFACT_HOSTS; do
-    grep -q "^\${key}=" "$env_file" && pass "required setting $key present" || fail "required setting $key missing"
+    grep -q "^${key}=" "$env_file" && pass "required setting $key present" || fail "required setting $key missing"
   done
   if grep -q '^RUNNER_LISTEN_ADDR=' "$env_file"; then
     grep -q '^RUNNER_LISTEN_ADDR=127.0.0.1:8443$' "$env_file" && pass "runner API binds to loopback" || fail "runner API must bind to 127.0.0.1:8443"
