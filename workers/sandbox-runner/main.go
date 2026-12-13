@@ -116,9 +116,9 @@ func extractTarGz(src,dest string,max int64) error {
 	return nil
 }
 func copyTree(src,dst string) error {
-	return filepath.Walk(src,func(p string,info os.FileInfo,e error)error{ if e!=nil{return e}; rel,e:=filepath.Rel(src,p); if e!=nil{return e}; if rel=="."{return os.MkdirAll(dst,0700)}
-		to:=filepath.Join(dst,rel); if info.Mode()&os.ModeSymlink!=0 { link,e:=os.Readlink(p); if e!=nil{return e}; if filepath.IsAbs(link){return errors.New("ROOTFS_ABSOLUTE_SYMLINK_REJECTED")}; resolved:=filepath.Clean(filepath.Join(filepath.Dir(rel),link)); if resolved==".."||strings.HasPrefix(resolved,".."+string(os.PathSeparator)){return errors.New("ROOTFS_SYMLINK_ESCAPE_REJECTED")}; return os.Symlink(link,to) }; if !info.Mode().IsDir()&&!info.Mode().IsRegular(){return errors.New("ROOTFS_SPECIAL_FILE_REJECTED")}; if info.IsDir(){return os.MkdirAll(to,0700)}
-		in,e:=os.Open(p); if e!=nil{return e}; defer in.Close(); out,e:=os.OpenFile(to,os.O_CREATE|os.O_EXCL|os.O_WRONLY,info.Mode().Perm()&0555|0400); if e!=nil{return e}; _,e=io.Copy(out,in); ce:=out.Close(); if e!=nil{return e}; return ce
+	return filepath.Walk(src,func(p string,info os.FileInfo,e error)error{ if e!=nil{return e}; rel,e:=filepath.Rel(src,p); if e!=nil{return e}; if rel=="."{if e=os.MkdirAll(dst,0700);e!=nil{return e};return os.Chown(dst,65532,65532)}
+		to:=filepath.Join(dst,rel); if info.Mode()&os.ModeSymlink!=0 { link,e:=os.Readlink(p); if e!=nil{return e}; if filepath.IsAbs(link){return errors.New("ROOTFS_ABSOLUTE_SYMLINK_REJECTED")}; resolved:=filepath.Clean(filepath.Join(filepath.Dir(rel),link)); if resolved==".."||strings.HasPrefix(resolved,".."+string(os.PathSeparator)){return errors.New("ROOTFS_SYMLINK_ESCAPE_REJECTED")}; if e=os.Symlink(link,to);e!=nil{return e};return os.Lchown(to,65532,65532) }; if !info.Mode().IsDir()&&!info.Mode().IsRegular(){return errors.New("ROOTFS_SPECIAL_FILE_REJECTED")}; if info.IsDir(){if e=os.MkdirAll(to,0700);e!=nil{return e};return os.Chown(to,65532,65532)}
+		in,e:=os.Open(p); if e!=nil{return e}; defer in.Close(); out,e:=os.OpenFile(to,os.O_CREATE|os.O_EXCL|os.O_WRONLY,info.Mode().Perm()&0555|0400); if e!=nil{return e}; _,e=io.Copy(out,in); ce:=out.Close(); if e!=nil{return e}; if ce!=nil{return ce}; return os.Chown(to,65532,65532)
 	})
 }
 func sealRootfs(root string) error {
@@ -145,7 +145,7 @@ func (s *Server) run(ctx context.Context,r Request)(Response,error) {
 	workspace:=filepath.Join(root,"workspace"); if err=os.MkdirAll(workspace,0700); err!=nil{return Response{},err}; if err=extractTarGz(bundle,workspace,int64(r.Limits.DiskMiB)*1024*1024); err!=nil{return Response{},err}; if err=filepath.Walk(workspace,func(p string,info os.FileInfo,e error)error{if e!=nil{return e}; mode:=os.FileMode(info.Mode().Perm()&0777);if info.IsDir(){mode=0700};if e=os.Chmod(p,mode);e!=nil{return e};return os.Chown(p,65532,65532)});err!=nil{return Response{},err}
 	entry:=map[string]string{"test":"/opt/agenthub/entrypoints/test","build":"/opt/agenthub/entrypoints/build","lint":"/opt/agenthub/entrypoints/lint"}[r.Operation]
 	if st,e:=os.Stat(filepath.Join(root,strings.TrimPrefix(entry,"/"))); e!=nil||!st.Mode().IsRegular()||st.Mode()&0111==0{return Response{},errors.New("TRUSTED_ENTRYPOINT_MISSING")}
-	if e:=os.WriteFile(filepath.Join(root,".agenthub-image-digest"),[]byte(s.image),0400); e!=nil{return Response{},e}
+	marker:=filepath.Join(root,".agenthub-image-digest"); if e:=os.WriteFile(marker,[]byte(s.image),0400); e!=nil{return Response{},e}; if e:=os.Chown(marker,65532,65532);e!=nil{return Response{},e}
 	// The copied rootfs is disposable. Repository content is data placed beneath /workspace;
 	// the fixed executable is outside that tree and cannot be overwritten by the archive.
 	spec:=map[string]any{
