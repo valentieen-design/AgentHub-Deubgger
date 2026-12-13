@@ -164,6 +164,10 @@ func (s *Server) persist(id string, rec Record) error {
 	b,e:=json.Marshal(rec); if e!=nil{return e}; tmp:=filepath.Join(s.state,id+".tmp"); dst:=filepath.Join(s.state,id+".json")
 	f,e:=os.OpenFile(tmp,os.O_CREATE|os.O_TRUNC|os.O_WRONLY,0600); if e!=nil{return e}; if _,e=f.Write(b); e!=nil{f.Close();return e}; if e=f.Sync(); e!=nil{f.Close();return e}; if e=f.Close(); e!=nil{return e}; if e=os.Rename(tmp,dst);e!=nil{return e}; dir,e:=os.Open(s.state);if e!=nil{return e};defer dir.Close();return dir.Sync()
 }
+func newIsolatedRunCommand(ctx context.Context, runsc, bundle, executionID string) *exec.Cmd {
+  // Explicitly disable all external networking, including DNS, in the guest.
+  return exec.CommandContext(ctx, runsc, "--network=none", "run", "--bundle", bundle, executionID)
+}
 func (s *Server) run(ctx context.Context,r Request)(Response,error) {
 	job,err:=os.MkdirTemp(s.state,"job-"); if err!=nil{return Response{},err}; defer os.RemoveAll(job)
 	root:=filepath.Join(job,"rootfs"); if err=os.Mkdir(root,0700); err!=nil{return Response{},err}; if err=syscall.Mount("tmpfs",root,"tmpfs",syscall.MS_NODEV|syscall.MS_NOSUID,fmt.Sprintf("size=%dm,mode=0700",r.Limits.DiskMiB)); err!=nil{return Response{},errors.New("PRIVATE_JOB_TMPFS_REQUIRED")}; defer syscall.Unmount(root,syscall.MNT_DETACH); if err=copyTree(s.rootfs,root); err!=nil{return Response{},err}; if err=sealRootfs(root); err!=nil{return Response{},err}
@@ -182,7 +186,7 @@ func (s *Server) run(ctx context.Context,r Request)(Response,error) {
 	}
 	config,e:=json.Marshal(spec); if e!=nil{return Response{},e}; if e=os.WriteFile(filepath.Join(job,"config.json"),config,0600); e!=nil{return Response{},e}
 	start:=time.Now().UTC(); timeout,cancel:=context.WithTimeout(ctx,time.Duration(r.Limits.TimeoutSeconds)*time.Second); defer cancel()
-	cmd:=exec.CommandContext(timeout,s.runsc,"--network=none","run","--bundle",job,r.ExecutionID)
+	cmd:=newIsolatedRunCommand(timeout,s.runsc,job,r.ExecutionID)
 	defer func(){ _=exec.Command(s.runsc,"delete","--force",r.ExecutionID).Run() }()
 	cmd.SysProcAttr=&syscall.SysProcAttr{Setpgid:true}
 	stdout,stderr:=&cappedBuffer{max:256*1024},&cappedBuffer{max:256*1024}
