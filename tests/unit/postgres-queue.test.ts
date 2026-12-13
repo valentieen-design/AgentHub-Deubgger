@@ -53,6 +53,6 @@ test('lease renewal requires the current unexpired lease token and caps duration
 test('run cancellation only cancels pending or leased work for the requested tenant', async () => {
   const db = clientReturning([], 2);
   assert.equal(await cancelQueuedWorkForRun(db, { tenantId: 'tenant-a', runId: 'run-a' }), 2);
-  assert.match(db.calls[0].sql, /tenant_id = \\$1 AND run_id = \\$2/);
-  assert.match(db.calls[0].sql, /status IN \\('queued','leased'\\)/);
+  assert.ok(db.calls[0].sql.includes('tenant_id = $1 AND run_id = $2'));
+  assert.ok(db.calls[0].sql.includes("status IN ('queued','leased')"));
 });
