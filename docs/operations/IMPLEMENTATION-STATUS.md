@@ -8,11 +8,11 @@
 - OIDC JWT verification using remote JWKS, issuer/audience/expiry checks and fail-closed configuration.
 - Tenant-scoped project list/create endpoints with membership and role checks.
 - Tenant-scoped GitHub repository connection list/create endpoints. The API stores a GitHub App installation reference, never an installation token or private key.
-- Diagnostic-run create/list/detail/cancel API. Runs may be pinned to a project repository connection; the connection ID is included in the durable job payload. Run creation and durable queue insertion share one database transaction; cancellation updates the run, cancels queued/leased work and records an audit event.
+- Diagnostic-run create/list/detail/cancel API, tenant-checked lifecycle event retrieval and tenant-checked evidence metadata retrieval. Runs may be pinned to a project repository connection; the connection ID is included in the durable job payload. Run creation and durable queue insertion share one database transaction; cancellation updates the run, cancels queued/leased work and records an audit event.
 - PostgreSQL row-level security policies for tenant-owned records.
 - Typed run-event and diagnostic contracts.
 - Sixteen specialist role definitions; these are role definitions, not executing agents.
-- D1–D12 capability registry contract; all entries remain experimental until real adapters and conformance tests exist.
+- D1–D12 capability registry contract; only D1 repository inventory and D2 TypeScript/JavaScript syntax parsing have initial worker adapters. D3–D12 remain unimplemented and all dimensions require broader conformance tests.
 - Workflow run state machine.
 - PostgreSQL-backed durable work queue with tenant-scoped jobs, atomic `FOR UPDATE SKIP LOCKED` claims, bounded leases, lease renewal, lease-token completion, retry scheduling, cancellation and dead-letter handling. Diagnostic run creation enqueues its work item in the same database transaction.
 - Dedicated worker process with a separate database principal, atomic job claims, lease-token guarded completion, retry/dead-letter handling, graceful shutdown and durable diagnostic run events.
