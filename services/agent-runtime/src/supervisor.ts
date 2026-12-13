@@ -134,7 +134,7 @@ export class SupervisorRuntime {
     request: string;
     handlers: Readonly<Record<string, SpecialistHandler>>;
   }): Promise<SupervisorRunResult> {
-    if (!idPattern.test(input.runId)) throw new Error('SUPERVISOR_RUN_ID_INVALID');
+    if (typeof input.runId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{1,127}$/.test(input.runId)) throw new Error('SUPERVISOR_RUN_ID_INVALID');
     const { plan, model } = await this.plan(input.request);
     const outputs = new Map<string, string>();
     const maxOutput = this.limits.maxTaskOutputCharacters ?? 20_000;
