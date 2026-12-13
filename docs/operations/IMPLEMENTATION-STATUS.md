@@ -7,12 +7,13 @@
 - Migration runner with advisory locking, checksums and transactional migration execution. Migrations have not yet been run against a provisioned database.
 - OIDC JWT verification using remote JWKS, issuer/audience/expiry checks and fail-closed configuration.
 - Tenant-scoped project list/create endpoints with membership and role checks.
+- Diagnostic-run create/list/detail/cancel API. Run creation and durable queue insertion share one database transaction; cancellation updates the run, cancels queued/leased work and records an audit event.
 - PostgreSQL row-level security policies for tenant-owned records.
 - Typed run-event and diagnostic contracts.
 - Sixteen specialist role definitions; these are role definitions, not executing agents.
 - D1–D12 capability registry contract; all entries remain experimental until real adapters and conformance tests exist.
 - Workflow run state machine.
-- PostgreSQL-backed durable work queue with tenant-scoped jobs, atomic `FOR UPDATE SKIP LOCKED` claims, bounded leases, lease-token completion, retry scheduling and dead-letter handling. Diagnostic run creation enqueues its work item in the same database transaction.
+- PostgreSQL-backed durable work queue with tenant-scoped jobs, atomic `FOR UPDATE SKIP LOCKED` claims, bounded leases, lease renewal, lease-token completion, retry scheduling, cancellation and dead-letter handling. Diagnostic run creation enqueues its work item in the same database transaction.
 - Repair acceptance gate requiring reproduction, tests, security checks, independent verifier, patch hash and pinned source revision.
 - Tenant/autonomy policy evaluator with deny-by-default boundaries.
 - APEX modality registry and test-definition contracts; modality runners are not implemented.
