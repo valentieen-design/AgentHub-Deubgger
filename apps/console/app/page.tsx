@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useIdentity } from './identity-provider';
+import { ProjectsPanel } from './projects-panel';
 
 const modules = [
   { id: 'overview', label: 'Overview', group: 'WORKSPACE', icon: '◫', description: 'Your engineering command centre.' },
@@ -37,6 +39,7 @@ export default function Home() {
   const [showSetup, setShowSetup] = useState(false);
   const [clock, setClock] = useState('');
   const [expanded, setExpanded] = useState(true);
+  const identity = useIdentity();
 
   useEffect(() => {
     const update = () => setClock(new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()));
@@ -95,6 +98,7 @@ export default function Home() {
             <button className="icon-button" aria-label="Search modules" onClick={() => setSearchOpen(true)}>⌕</button>
             <button className="search-trigger" onClick={() => setSearchOpen(true)}>Search anything <kbd>⌘ K</kbd></button>
             <button className="help-button" onClick={() => setActive('settings')}>Help & setup</button>
+            {identity.configured && !identity.loading && (identity.user ? <button className="identity-button" onClick={() => void identity.signOut()}>Sign out</button> : <button className="identity-button" onClick={() => void identity.signIn()}>Sign in</button>)}
             <div className="top-avatar">AH</div>
           </div>
         </header>
@@ -105,7 +109,7 @@ export default function Home() {
             <div className="heading-actions"><button className="button-secondary" onClick={() => setActive('operations')}>View operations <span>↗</span></button><button className="button-primary" onClick={() => setShowSetup(true)}><span>＋</span> Start setup</button></div>
           </div>
 
-          {active === 'overview' ? <>
+          {active === 'projects' ? <ProjectsPanel /> : active === 'overview' ? <>
             <section className="hero-card">
               <div className="hero-orbit orbit-one" /><div className="hero-orbit orbit-two" /><div className="hero-content">
                 <div className="hero-tag"><span className="pulse-dot" /> PLATFORM FOUNDATION</div>
