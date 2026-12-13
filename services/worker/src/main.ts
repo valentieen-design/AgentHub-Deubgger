@@ -202,7 +202,7 @@ async function execute(item: WorkItem): Promise<void> {
       [item.id, item.lease_token, leaseSeconds]
     ).then((result) => {
       if (result.rowCount !== 1) {
-        process.stderr.write(JSON.stringify({ level: 'warn', event: 'worker.lease_lost', workItemId: item.id }) + '\\n');
+        process.stderr.write(JSON.stringify({ level: 'warn', event: 'worker.lease_lost', workItemId: item.id }) + '\n');
       }
     }).catch((error: unknown) => {
       process.stderr.write(JSON.stringify({
@@ -210,7 +210,7 @@ async function execute(item: WorkItem): Promise<void> {
         event: 'worker.lease_heartbeat_failed',
         workItemId: item.id,
         message: error instanceof Error ? error.message : 'UNKNOWN'
-      }) + '\\n');
+      }) + '\n');
     });
   }, heartbeatMs);
   heartbeat.unref();
