@@ -7,7 +7,7 @@ This document supersedes older milestone wording where it conflicts with the cur
 
 ## Verified repository baseline
 
-The latest completed validation is GitHub Actions CI run [#747](https://github.com/valentieen-design/AgentHub-Deubgger/actions/runs/49142289646) on commit `0f937049379d087b325ded67ac9a56896bde37b2`. It passed TypeScript typecheck, all unit tests, migrations 0001–0012 against ephemeral PostgreSQL 16, approval/RLS/patch-ledger integration checks and the production build.
+The latest completed validation is GitHub Actions CI run [#758](https://github.com/valentieen-design/AgentHub-Deubgger/actions/runs/49142574286) on commit `ab54a8de84bb519f4e5ddbd58ab83c07aa9b6006`. It passed TypeScript typecheck, all unit tests, migrations 0001–0012 against ephemeral PostgreSQL 16, approval/RLS/patch-ledger integration checks and the production build.
 
 The repository currently contains:
 - Tenant-scoped API and console vertical slices for projects, repository connections, diagnostic runs, events, evidence metadata, governance approvals, operations and agent catalog.
