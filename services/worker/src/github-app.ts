@@ -71,7 +71,7 @@ export async function inspectGitHubRepository(input: {
   const installation = await github<{ token: string }>(
     `/app/installations/${input.installationId}/access_tokens`,
     jwt,
-    'POST', { permissions: { contents: 'read' } }
+    'POST', { repository_ids: [Number(input.repositoryId)], permissions: { contents: 'read' } }
   );
   const token = installation.token;
   const repo = await github<{ id: number; full_name: string; default_branch: string }>(
@@ -174,11 +174,11 @@ export async function applyApprovedRepositoryPatch(input: ApprovedRepositoryPatc
   const seen = new Set<string>();
   for (const file of input.files) {
     if (!file || typeof file.path !== 'string' || typeof file.content !== 'string'
-      || file.path.length > 240 || file.content.length > 128 * 1024
-      || file.path.startsWith('/') || file.path.includes('\\')
+      || file.path.length < 1 || file.path.length > 240 || file.content.length > 128 * 1024
+      || file.path.startsWith('/') || file.path.includes('\\') || file.path.includes(':')
       || file.path.split('/').some(part => !part || part === '.' || part === '..')
       || /(^|\\/)\\.git(\\/|$)/i.test(file.path)
-      || /(^|\\/)(?:\.env(?:\\.|$)|secrets?)(?:\\/|$)/i.test(file.path)
+      || /(^|\\/)(?:\.env(?:\\.|$)|secrets?|credentials?)(?:\\/|$)/i.test(file.path)
       || /(^|\\/)node_modules(\\/|$)/i.test(file.path)
       || !/\\.(?:ts|tsx|js|jsx|json|md|ya?ml|css|scss|html|sql|sh|toml|xml)$/i.test(file.path)
       || file.content.includes('\0')) throw new Error('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
@@ -191,7 +191,7 @@ export async function applyApprovedRepositoryPatch(input: ApprovedRepositoryPatc
   const jwt = await appJwt();
   const installation = await github<{ token: string }>(
     `/app/installations/${input.installationId}/access_tokens`, jwt, 'POST',
-    { permissions: { contents: 'write' } }
+    { repository_ids: [Number(input.repositoryId)], permissions: { contents: 'write' } }
   );
   const token = installation.token;
   const repository = await github<{ full_name: string }>(`/repositories/${input.repositoryId}`, token);
