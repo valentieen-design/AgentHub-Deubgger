@@ -1,5 +1,5 @@
 import {
-  Controller, ForbiddenException, Get, Query, Req, UseGuards
+  BadRequestException, Controller, ForbiddenException, Get, Query, Req, UseGuards
 } from '@nestjs/common';
 import { OidcAuthGuard } from '../auth/oidc-auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.types';
@@ -15,7 +15,7 @@ export class GovernanceController {
     const principal = this.principal(request);
     const limit = rawLimit === undefined ? 50 : Number(rawLimit);
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
-      throw new (await import('@nestjs/common')).BadRequestException('AUDIT_LIMIT_MUST_BE_1_TO_100');
+      throw new BadRequestException('AUDIT_LIMIT_MUST_BE_1_TO_100');
     }
     return this.database.withTenant(principal, async (client, membership) => {
       if (!['owner', 'admin', 'auditor'].includes(membership.role)) {
