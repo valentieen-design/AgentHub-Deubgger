@@ -1,4 +1,5 @@
 import { SignJWT, importPKCS8 } from 'jose';
+import { createHash } from 'node:crypto';
 
 const API = 'https://api.github.com';
 const APP_ID = process.env.GITHUB_APP_ID;
@@ -205,7 +206,7 @@ export async function applyApprovedRepositoryPatch(input: ApprovedRepositoryPatc
   if (base.sha !== input.baseCommitSha) throw new Error('PATCH_BASE_COMMIT_MISMATCH');
 
   const branchName = `agenthub/${input.executionId}`;
-  const commitMessage = `AgentHub approved patch\\n\\nAgentHub-Execution: ${input.executionId}\\nPatch-Digest: ${input.patchDigest}`;
+  const commitMessage = `AgentHub approved patch\n\nAgentHub-Execution: ${input.executionId}\nPatch-Digest: ${input.patchDigest}`;
   const blobEntries = await Promise.all(input.files.map(async file => {
     const blob = await github<{ sha: string }>(`/repos/${owner}/${name}/git/blobs`, token, 'POST', {
       content: file.content, encoding: 'utf-8'
@@ -229,13 +230,25 @@ export async function applyApprovedRepositoryPatch(input: ApprovedRepositoryPatc
     const existing = await github<{ object: { sha: string } }>(
       `/repos/${owner}/${name}/git/ref/heads/${branchName}`, token
     );
-    const existingCommit = await github<{ message: string; parents: Array<{ sha: string }> }>(
+    const existingCommit = await github<{ message: string; parents: Array<{ sha: string }>; tree: { sha: string } }>(
       `/repos/${owner}/${name}/git/commits/${existing.object.sha}`, token
     );
     if (!existingCommit.message.includes(`AgentHub-Execution: ${input.executionId}`)
       || !existingCommit.message.includes(`Patch-Digest: ${input.patchDigest}`)
       || existingCommit.parents[0]?.sha !== base.sha) {
       throw new Error('PATCH_BRANCH_ALREADY_EXISTS_WITH_DIFFERENT_COMMIT');
+    }
+    const existingTree = await github<{ tree: Array<{ path: string; type: string; sha: string }> }>(
+      `/repos/${owner}/${name}/git/trees/${existingCommit.tree.sha}?recursive=1`, token
+    );
+    const existingBlobs = new Map(existingTree.tree.filter(entry => entry.type === 'blob').map(entry => [entry.path, entry.sha]));
+    for (const file of input.files) {
+      const bytes = Buffer.from(file.content, 'utf8');
+      const expectedBlob = createHash('sha1')
+        .update(Buffer.concat([Buffer.from(`blob ${bytes.length}\\0`), bytes])).digest('hex');
+      if (existingBlobs.get(file.path) !== expectedBlob) {
+        throw new Error('PATCH_BRANCH_CONTENT_MISMATCH');
+      }
     }
     return { branchName, commitSha: existing.object.sha, changedFiles: input.files.length, repositoryFullName: repository.full_name };
   }
