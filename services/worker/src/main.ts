@@ -767,16 +767,13 @@ async function reconcileSandboxDispatches(): Promise<void> {
         if (remote.state === 'completed') {
           const canonical = JSON.stringify(remote.attestation);
           const digest = createHash('sha256').update(canonical).digest('hex');
-          const eventId = await appendEvent(client, row.tenant_id, row.run_id, 'sandbox.execution.attestation_reconciled', {
-            executionId: row.execution_id, evidenceDigest: digest, source: 'runner_status_api'
-          });
           await client.query(
             `INSERT INTO evidence_objects
               (tenant_id,run_id,kind,object_uri,sha256,metadata,payload,payload_canonical,payload_digest_sha256)
              VALUES($1,$2,'sandbox_attestation',$3,$4,$5::jsonb,$6::jsonb,$7,$8)
              ON CONFLICT (tenant_id,kind,object_uri) WHERE kind='sandbox_attestation' DO NOTHING`,
             [row.tenant_id,row.run_id,'agenthub://sandbox-executions/'+row.execution_id,
-              digest,JSON.stringify({eventId,executionId:row.execution_id,reconciled:true}),
+              digest,JSON.stringify({executionId:row.execution_id,reconciled:true}),
               canonical,canonical,digest]
           );
           const stored = await client.query<{ sha256: string }>(
@@ -799,10 +796,11 @@ async function reconcileSandboxDispatches(): Promise<void> {
             if (current.rows[0]?.state !== 'completed' || current.rows[0]?.attestation_digest !== digest) {
               throw new Error('SANDBOX_RECONCILIATION_STATE_CONFLICT');
             }
+          } else {
+            await appendEvent(client,row.tenant_id,row.run_id,'sandbox.execution.recovered',{
+              executionId:row.execution_id,evidenceDigest:digest,exitCode:remote.attestation.exitCode
+            });
           }
-          await appendEvent(client,row.tenant_id,row.run_id,'sandbox.execution.recovered',{
-            executionId:row.execution_id,evidenceDigest:digest,exitCode:remote.attestation.exitCode
-          });
           await client.query(
             `UPDATE sandbox_execution_dispatches
              SET reconciliation_attempts=reconciliation_attempts+1,last_reconciled_at=now(),
