@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ModelGateway } from '../../services/agent-runtime/src/model-gateway.js';
-import { SupervisorRuntime, validateSupervisorPlan } from '../../services/agent-runtime/src/supervisor.js';
+import { SupervisorRuntime, validateSupervisorPlan, type SupervisorLimits } from '../../services/agent-runtime/src/supervisor.js';
 
 const plan = {
   version: 1,
@@ -11,7 +11,7 @@ const plan = {
   ],
 };
 
-function runtime(response: string, limits = {}) {
+function runtime(response: string, limits: SupervisorLimits = {}) {
   const gateway = new ModelGateway({
     id: 'test',
     async complete() {
@@ -38,7 +38,7 @@ test('executes registered handlers in dependency order and returns bounded outpu
   const calls: string[] = [];
   const supervisor = runtime(JSON.stringify(plan));
   const result = await supervisor.run({
-    runId: 'run-123',
+    runId: '550e8400-e29b-41d4-a716-446655440000',
     request: 'Inspect and verify this source revision.',
     handlers: {
       'debugging-specialist': async ({ task }) => { calls.push(task.id); return 'diagnostic evidence'; },
