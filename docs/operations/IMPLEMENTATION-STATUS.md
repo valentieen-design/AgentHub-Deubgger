@@ -12,6 +12,7 @@
 - Sixteen specialist role definitions; these are role definitions, not executing agents.
 - D1–D12 capability registry contract; all entries remain experimental until real adapters and conformance tests exist.
 - Workflow run state machine.
+- PostgreSQL-backed durable work queue with tenant-scoped jobs, atomic `FOR UPDATE SKIP LOCKED` claims, bounded leases, lease-token completion, retry scheduling and dead-letter handling. Diagnostic run creation enqueues its work item in the same database transaction.
 - Repair acceptance gate requiring reproduction, tests, security checks, independent verifier, patch hash and pinned source revision.
 - Tenant/autonomy policy evaluator with deny-by-default boundaries.
 - APEX modality registry and test-definition contracts; modality runners are not implemented.
@@ -20,7 +21,7 @@
 ## Not implemented / not production-ready
 - User, tenant and membership provisioning lifecycle; invitation and role administration.
 - GitHub/GitLab OAuth, repository installation, webhook signature verification and repository sync.
-- Durable workflow engine and worker pool.
+- Long-running worker daemon/pool, process isolation, heartbeats, execution adapters and end-to-end run executor. The queue primitives exist, but no worker is consuming jobs yet.
 - Model gateway, model-provider integrations and actual autonomous agent execution.
 - Real language/runtime debugger adapters and sandbox provisioning.
 - APEX modality execution engines and MAML integration. The exact MAML source specification is still required before its internals can be implemented accurately.
