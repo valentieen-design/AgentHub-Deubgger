@@ -41,6 +41,7 @@ test('capability registry reports only implemented canonical dimensions as exper
   assert.deepEqual(experimental, [
     'D10_CRYPTOGRAPHY',
     'D11_CLOCK_TEMPORAL',
+    'D3_SEMANTICS_TYPES',
     'D12_INFRASTRUCTURE_SECURITY',
     'D1_SOURCE_REPOSITORY',
     'D2_SYNTAX_GRAMMAR'
