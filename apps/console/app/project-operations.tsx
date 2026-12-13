@@ -106,6 +106,19 @@ export function ProjectOperations({ project, onClose }: { project: Project; onCl
     } finally { setWorking(false); }
   }
 
+  async function cancelRun(runId: string) {
+    setWorking(true);
+    setError(null);
+    try {
+      const token = await identity.accessToken();
+      if (!token) throw new Error('Your session has expired. Sign in again.');
+      await request(`/v1/projects/${project.id}/runs/${runId}/cancel`, token, { method: 'POST' });
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Run cancellation failed.');
+    } finally { setWorking(false); }
+  }
+
   async function inspectRun(runId: string) {
     setSelectedRun(runId === selectedRun ? null : runId);
     if (runId === selectedRun) return;
@@ -144,6 +157,6 @@ export function ProjectOperations({ project, onClose }: { project: Project; onCl
       <form className="run-form" onSubmit={(event) => void startDiagnostic(event, repository)}><label>Commit SHA<input required minLength={40} maxLength={40} pattern="[0-9a-fA-F]{40}" value={revision} onChange={(event) => setRevision(event.target.value)} placeholder="40-character commit SHA" /></label><button className="button-primary" disabled={working || !/^[0-9a-f]{40}$/i.test(revision.trim())}>{working ? 'Queueing…' : 'Run TITAN D1–D3'}</button></form>
     </article>)}</div>}
     <div className="operations-section-head runs-heading"><div><div className="overline">DIAGNOSTICS</div><h3>Recent runs</h3></div><button className="text-action" onClick={() => void load()}>Refresh ↻</button></div>
-    {runs.length === 0 ? <div className="project-empty-inline">No diagnostic runs have been queued for this project.</div> : <div className="run-list">{runs.map((run) => <div className="run-entry" key={run.id}><div className="run-entry-main"><b>{run.source_revision.slice(0, 12)}</b><small>{new Date(run.created_at).toLocaleString()} · attempt {run.attempt}</small></div><span className={run.status === 'succeeded' ? 'run-state success' : 'run-state'}>{run.status.toUpperCase()}</span><button className="text-action" onClick={() => void inspectRun(run.id)}>{selectedRun === run.id ? 'Hide evidence' : 'Inspect →'}</button>{selectedRun === run.id && <div className="run-inspection"><b>Lifecycle events</b>{events.length ? events.map((item) => <small key={item.id}>{item.event_type} · {new Date(item.occurred_at).toLocaleString()}</small>) : <small>No lifecycle events recorded.</small>}<b>Evidence objects</b>{evidence.length ? evidence.map((item) => <small key={item.id}>{item.kind} · SHA-256 {item.sha256.slice(0, 16)}…</small>) : <small>No evidence objects recorded.</small>}</div>}</div>)}</div>}
+    {runs.length === 0 ? <div className="project-empty-inline">No diagnostic runs have been queued for this project.</div> : <div className="run-list">{runs.map((run) => <div className="run-entry" key={run.id}><div className="run-entry-main"><b>{run.source_revision.slice(0, 12)}</b><small>{new Date(run.created_at).toLocaleString()} · attempt {run.attempt}</small></div><span className={run.status === 'succeeded' ? 'run-state success' : 'run-state'}>{run.status.toUpperCase()}</span>{['queued','planning','running','verifying','awaiting_approval'].includes(run.status) && <button className="text-action cancel-run" disabled={working} onClick={() => void cancelRun(run.id)}>Cancel</button>}<button className="text-action" onClick={() => void inspectRun(run.id)}>{selectedRun === run.id ? 'Hide evidence' : 'Inspect →'}</button>{selectedRun === run.id && <div className="run-inspection"><b>Lifecycle events</b>{events.length ? events.map((item) => <small key={item.id}>{item.event_type} · {new Date(item.occurred_at).toLocaleString()}</small>) : <small>No lifecycle events recorded.</small>}<b>Evidence objects</b>{evidence.length ? evidence.map((item) => <small key={item.id}>{item.kind} · SHA-256 {item.sha256.slice(0, 16)}…</small>) : <small>No evidence objects recorded.</small>}</div>}</div>)}</div>}
   </section>;
 }
