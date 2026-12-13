@@ -49,7 +49,58 @@ type Response struct { Attestation Attestation `json:"attestation"`; Signature s
 type Record struct { Digest string `json:"digest"`; State string `json:"state"`; Response *Response `json:"response,omitempty"`; UpdatedAt string `json:"updatedAt"` }
 type Server struct { token, key, image, rootfs, state, runsc string; hosts map[string]bool; maxBundle int64; mu sync.Mutex; records map[string]Record }
 
-var shaRE=regexp.MustCompile(`^[a-f0-9]{64}$`)
+var shaRE=regexp.MustCompile(`^[a-f0-9]{64}package main
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+type Limits struct { CPUMillis int `json:"cpuMillis"`; MemoryMiB int `json:"memoryMiB"`; PIDs int `json:"pids"`; TimeoutSeconds int `json:"timeoutSeconds"`; DiskMiB int `json:"diskMiB"` }
+type Request struct {
+	TenantID string `json:"tenantId"`; ApprovalID string `json:"approvalId"`; ResourceID string `json:"resourceId"`
+	ExecutionID string `json:"executionId"`; WorkerID string `json:"workerId"`; SourceRevision string `json:"sourceRevision"`
+	SourceBundleURL string `json:"sourceBundleUrl"`; SourceBundleSHA256 string `json:"sourceBundleSha256"`
+	ImageDigest string `json:"imageDigest"`; Operation string `json:"operation"`; ExecutionDigest string `json:"executionDigest"`
+	Limits Limits `json:"limits"`
+}
+type Attestation struct {
+	ApprovalID string `json:"approvalId"`; ResourceID string `json:"resourceId"`; ExecutionDigest string `json:"executionDigest"`
+	WorkerID string `json:"workerId"`; ExecutionID string `json:"executionId"`; TenantID string `json:"tenantId"`
+	SourceRevision string `json:"sourceRevision"`; SourceBundleSHA256 string `json:"sourceBundleSha256"`
+	ImageDigest string `json:"imageDigest"`; Operation string `json:"operation"`; StartedAt string `json:"startedAt"`
+	FinishedAt string `json:"finishedAt"`; ExitCode int `json:"exitCode"`; StdoutSHA256 string `json:"stdoutSha256"`
+	StderrSHA256 string `json:"stderrSha256"`; SandboxProfile string `json:"sandboxProfile"`
+	NetworkEgress bool `json:"networkEgress"`; ReadOnlyRootFilesystem bool `json:"readOnlyRootFilesystem"`
+	HostMounts bool `json:"hostMounts"`; Privileged bool `json:"privileged"`; AllCapabilitiesDropped bool `json:"allCapabilitiesDropped"`
+}
+type Response struct { Attestation Attestation `json:"attestation"`; Signature string `json:"signature"` }
+type Record struct { Digest string `json:"digest"`; State string `json:"state"`; Response *Response `json:"response,omitempty"`; UpdatedAt string `json:"updatedAt"` }
+type Server struct { token, key, image, rootfs, state, runsc string; hosts map[string]bool; maxBundle int64; mu sync.Mutex; records map[string]Record }
+
+)
 var revRE=regexp.MustCompile(`^[a-fA-F0-9]{40,64}$`)
 var uuidRE=regexp.MustCompile(`^[0-9a-fA-F-]{36}$`)
 
@@ -64,8 +115,18 @@ func canonical(v any) []byte {
 	}
 }
 func digest(v any) string { h:=sha256.Sum256(canonical(v)); return hex.EncodeToString(h[:]) }
+func requestDigest(r Request) string {
+  return digest(map[string]any{
+    "tenantId":r.TenantID,"approvalId":r.ApprovalID,"resourceId":r.ResourceID,
+    "executionId":r.ExecutionID,"sourceRevision":r.SourceRevision,
+    "sourceBundleUrl":r.SourceBundleURL,"sourceBundleSha256":r.SourceBundleSHA256,
+    "imageDigest":r.ImageDigest,"operation":r.Operation,
+    "limits":map[string]any{"cpuMillis":r.Limits.CPUMillis,"memoryMiB":r.Limits.MemoryMiB,"pids":r.Limits.PIDs,"timeoutSeconds":r.Limits.TimeoutSeconds,"diskMiB":r.Limits.DiskMiB},
+  })
+}
 func (s *Server) sign(a Attestation) string { b,_:=json.Marshal(a); var v any; _=json.Unmarshal(b,&v); mac:=hmac.New(sha256.New,[]byte(s.key)); mac.Write(canonical(v)); return hex.EncodeToString(mac.Sum(nil)) }
-func bounded(w io.Writer, r io.Reader, max int64) error { n,e:=io.Copy(w,io.LimitReader(r,max+1)); if e!=nil{return e}; if n>max{return errors.New("OUTPUT_LIMIT_EXCEEDED")}; return nil }
+type cappedBuffer struct { b strings.Builder; max int }
+func (c *cappedBuffer) Write(p []byte)(int,error){ remaining:=c.max-c.b.Len(); if remaining>0 { if remaining>len(p){remaining=len(p)}; _,_=c.b.Write(p[:remaining]) }; return len(p),nil }
 func publicIP(ip net.IP) bool { return ip!=nil && !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !ip.IsLinkLocalMulticast() && !ip.IsUnspecified() && !ip.IsMulticast() }
 func safeHTTPClient(host string) *http.Client {
 	dialer:=&net.Dialer{Timeout:5*time.Second}
@@ -148,7 +209,7 @@ func (s *Server) run(ctx context.Context,r Request)(Response,error) {
 	cmd.Stdout=io.LimitWriter(&stdout,256*1024); cmd.Stderr=io.LimitWriter(&stderr,256*1024)
 	err=cmd.Run(); if timeout.Err()!=nil { _=syscall.Kill(-cmd.Process.Pid,syscall.SIGKILL); return Response{},errors.New("EXECUTION_TIMEOUT") }
 	exit:=0; if err!=nil { var ee *exec.ExitError; if errors.As(err,&ee){exit=ee.ExitCode()}else{return Response{},errors.New("RUNSC_EXECUTION_FAILED")} }
-	outHash:=sha256.Sum256([]byte(stdout.String())); errHash:=sha256.Sum256([]byte(stderr.String()))
+	outHash:=sha256.Sum256([]byte(stdout.b.String())); errHash:=sha256.Sum256([]byte(stderr.b.String()))
 	a:=Attestation{ApprovalID:r.ApprovalID,ResourceID:r.ResourceID,ExecutionDigest:r.ExecutionDigest,WorkerID:r.WorkerID,ExecutionID:r.ExecutionID,TenantID:r.TenantID,SourceRevision:r.SourceRevision,SourceBundleSHA256:r.SourceBundleSHA256,ImageDigest:r.ImageDigest,Operation:r.Operation,StartedAt:start.Format(time.RFC3339Nano),FinishedAt:time.Now().UTC().Format(time.RFC3339Nano),ExitCode:exit,StdoutSHA256:hex.EncodeToString(outHash[:]),StderrSHA256:hex.EncodeToString(errHash[:]),SandboxProfile:"agenthub-untrusted-v1",NetworkEgress:false,ReadOnlyRootFilesystem:true,HostMounts:false,Privileged:false,AllCapabilitiesDropped:true}
 	return Response{Attestation:a,Signature:s.sign(a)},nil
 }
@@ -158,7 +219,7 @@ func (s *Server) handler(w http.ResponseWriter,r *http.Request) {
 	r.Body=http.MaxBytesReader(w,r.Body,64*1024); defer r.Body.Close(); var req Request; dec:=json.NewDecoder(r.Body); dec.DisallowUnknownFields(); if e:=dec.Decode(&req); e!=nil{http.Error(w,"invalid request",400);return}
 	if e:=s.validate(req); e!=nil{http.Error(w,e.Error(),400);return}
 	if r.Header.Get("Idempotency-Key")!=req.ExecutionID{http.Error(w,"idempotency key mismatch",400);return}
-	var raw any; b,_:=json.Marshal(req); _=json.Unmarshal(b,&raw); dg:=digest(raw); if req.ExecutionDigest==""||req.ExecutionDigest!=dg{http.Error(w,"execution digest mismatch",409);return}
+	var raw any; b,_:=json.Marshal(req); _=json.Unmarshal(b,&raw); _ = raw; dg:=requestDigest(req); if req.ExecutionDigest==""||req.ExecutionDigest!=dg{http.Error(w,"execution digest mismatch",409);return}
 	s.mu.Lock(); if old,ok:=s.records[req.ExecutionID]; ok { s.mu.Unlock(); if old.Digest!=dg{http.Error(w,"idempotency conflict",409);return}; if old.State=="completed"&&old.Response!=nil{w.Header().Set("Content-Type","application/json"); _=json.NewEncoder(w).Encode(old.Response);return}; http.Error(w,"execution outcome unknown; reconciliation required",409);return }
 	rec:=Record{Digest:dg,State:"running",UpdatedAt:time.Now().UTC().Format(time.RFC3339Nano)}; if e:=s.persist(req.ExecutionID,rec); e!=nil{s.mu.Unlock();http.Error(w,"state persistence failed",500);return}; s.records[req.ExecutionID]=rec; s.mu.Unlock()
 	resp,e:=s.run(r.Context(),req)
