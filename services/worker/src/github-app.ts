@@ -88,7 +88,7 @@ export async function inspectGitHubRepository(input: {
     .map((entry) => ({ path: entry.path, size: entry.size ?? 0, sha: entry.sha }))
     .slice(0, 20_000);
   const sourceCandidates = files.filter((file) =>
-    /\.(ts|tsx|js|jsx)$/i.test(file.path) || file.path.toLowerCase().endsWith('package.json')) && file.size > 0 && file.size <= 512 * 1024
+    (/\.(ts|tsx|js|jsx)$/i.test(file.path) || file.path.toLowerCase() === 'package.json') && file.size > 0 && file.size <= 512 * 1024
   ).slice(0, 100);
   const sourceFiles: GitHubRepositorySnapshot['sourceFiles'] = [];
   let downloadedBytes = 0;
