@@ -1,10 +1,11 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import { json } from 'express';
 import { AppModule } from './modules/app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: false, cors: { origin: process.env.CORS_ORIGIN?.split(',') ?? ['http://localhost:3000'], credentials: true } });
-  app.useBodyParser('json', { limit: '2mb' });
+  app.getHttpAdapter().getInstance().use(json({ limit: '2mb' }));
   app.setGlobalPrefix('v1');
   app.enableShutdownHooks();
   const port = Number(process.env.PORT ?? 4000);
