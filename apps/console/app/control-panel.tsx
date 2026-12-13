@@ -1,0 +1,74 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { useIdentity } from './identity-provider';
+
+const API = (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4000').replace(/\/$/, '');
+type Run = { id: string; project_id: string; project_name: string; source_revision: string; status: string; attempt: number; created_at: string };
+type AuditEvent = { id: string; actor_id: string; action: string; resource_type: string; resource_id: string; decision: string; details: Record<string, unknown>; created_at: string };
+type Summary = { projects: number; runs: Array<{ status: string; count: number }>; queue: Array<{ status: string; count: number; oldest_created_at: string | null }> };
+
+async function get<T>(path: string, token: string): Promise<T> {
+  const response = await fetch(API + path, { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+  if (!response.ok) throw new Error('API_REQUEST_FAILED_' + response.status);
+  return response.json() as Promise<T>;
+}
+
+export function ControlPanel({ mode }: { mode: 'operations' | 'governance' }) {
+  const identity = useIdentity();
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [audit, setAudit] = useState<AuditEvent[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    if (!identity.user) return;
+    setLoading(true); setError(null);
+    try {
+      const token = await identity.accessToken();
+      if (!token) throw new Error('Your session has expired. Sign in again.');
+      if (mode === 'operations') {
+        const [s, r] = await Promise.all([
+          get<Summary>('/v1/operations/summary', token),
+          get<{ runs: Run[] }>('/v1/operations/runs?limit=50', token),
+        ]);
+        setSummary(s); setRuns(r.runs);
+      } else {
+        const a = await get<{ events: AuditEvent[] }>('/v1/governance/audit?limit=100', token);
+        setAudit(a.events);
+      }
+      setUpdatedAt(new Date().toISOString());
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load control-plane data.'); }
+    finally { setLoading(false); }
+  }, [identity.accessToken, identity.user, mode]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  if (!identity.configured) return <div className="connection-notice"><b>Identity provider not configured</b><p>Configure OIDC before accessing tenant operations and audit records.</p></div>;
+  if (identity.loading) return <div className="projects-empty"><span className="loading-mark">◌</span><b>Checking identity session…</b></div>;
+  if (!identity.user) return <div className="connection-notice"><b>Sign in to access {mode}</b><p>All results are fetched from tenant-scoped endpoints. No preview data is substituted.</p><button className="button-primary" onClick={() => void identity.signIn()}>Sign in securely →</button></div>;
+
+  return <section className="control-panel">
+    <div className="control-toolbar"><div><div className="overline">LIVE TENANT DATA</div><p>{updatedAt ? 'Last refreshed ' + new Date(updatedAt).toLocaleTimeString() : 'Waiting for first response'}</p></div><button className="button-secondary" disabled={loading} onClick={() => void refresh()}>{loading ? 'Refreshing…' : '↻ Refresh'}</button></div>
+    {error && <div className="connection-notice error"><b>Could not load {mode}</b><p>{error}</p></div>}
+    {mode === 'operations' && <>
+      <div className="control-stat-grid">
+        <article className="stat-card"><div className="stat-top"><span>Projects</span><span>▦</span></div><strong>{summary?.projects ?? '—'}</strong><small>Tenant projects</small></article>
+        <article className="stat-card"><div className="stat-top"><span>Diagnostic runs</span><span>◉</span></div><strong>{summary?.runs.reduce((n, x) => n + x.count, 0) ?? '—'}</strong><small>All recorded statuses</small></article>
+        <article className="stat-card"><div className="stat-top"><span>Queued work</span><span>⌁</span></div><strong>{summary?.queue.find(x => x.status === 'queued')?.count ?? 0}</strong><small>Waiting in durable queue</small></article>
+      </div>
+      <div className="surface control-table"><div className="surface-heading"><div><div className="overline">EXECUTION</div><h3>Recent diagnostic runs</h3></div><span className="read-only-tag">{runs.length} RECORDS</span></div>
+        {runs.length === 0 ? <div className="project-empty-inline">No runs are recorded for this tenant.</div> : runs.map(run => <div className="control-row" key={run.id}><div><b>{run.project_name}</b><small>{run.source_revision.slice(0, 12)} · {new Date(run.created_at).toLocaleString()}</small></div><span className="run-state">{run.status.toUpperCase()}</span></div>)}
+      </div>
+      <div className="surface control-table"><div className="surface-heading"><div><div className="overline">QUEUE TELEMETRY</div><h3>Durable work queue</h3></div></div>
+        {(summary?.queue ?? []).map(item => <div className="control-row" key={item.status}><div><b>{item.status}</b><small>{item.oldest_created_at ? 'Oldest ' + new Date(item.oldest_created_at).toLocaleString() : 'No pending timestamp'}</small></div><strong>{item.count}</strong></div>)}
+        {!summary?.queue.length && <div className="project-empty-inline">No queue records.</div>}
+      </div>
+    </>}
+    {mode === 'governance' && <div className="surface control-table"><div className="surface-heading"><div><div className="overline">IMMUTABLE-AWARE AUDIT VIEW</div><h3>Tenant audit events</h3><p>Read-only view of recorded platform actions. Retention and immutability depend on database and storage operations.</p></div><span className="read-only-tag">{audit.length} RECORDS</span></div>
+      {audit.length === 0 ? <div className="project-empty-inline">No audit events are recorded for this tenant.</div> : audit.map(event => <article className="audit-row" key={event.id}><div className="audit-marker">◈</div><div><b>{event.action}</b><small>{event.resource_type} · {event.resource_id}</small><small>{new Date(event.created_at).toLocaleString()} · actor {event.actor_id.slice(0, 8)}</small></div><span className="run-state success">{event.decision.toUpperCase()}</span></article>)}
+    </div>}
+  </section>;
+}
