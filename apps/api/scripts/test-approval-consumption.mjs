@@ -60,7 +60,30 @@ try {
   assert.equal(permissions.rows[0].can_read_approvals, false, 'worker must not read approval rows directly');
   assert.equal(permissions.rows[0].can_update_approvals, false, 'worker must not update approval rows directly');
 
-  await pool.query('INSERT INTO tenants (id, name) VALUES ($1, $2)', [tenantId, 'Approval integration tenant']);
+  const otherTenantId = '88888888-8888-4888-8888-888888888888';
+  const projectId = '99999999-9999-4999-8999-999999999999';
+  const otherProjectId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  await pool.query('INSERT INTO tenants (id, name) VALUES ($1, $2), ($3, $4)', [tenantId, 'Approval integration tenant', otherTenantId, 'Other tenant']);
+  await pool.query('INSERT INTO projects (id, tenant_id, name) VALUES ($1, $2, $3), ($4, $5, $6)', [projectId, tenantId, 'Tenant A project', otherProjectId, otherTenantId, 'Tenant B project']);
+  await pool.query('DO $ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = \'agenthub_tenant_rls_test\') THEN CREATE ROLE agenthub_tenant_rls_test NOLOGIN; END IF; END $');
+  await pool.query('GRANT USAGE ON SCHEMA public TO agenthub_tenant_rls_test');
+  await pool.query('GRANT SELECT ON projects TO agenthub_tenant_rls_test');
+  const rlsClient = await pool.connect();
+  try {
+    await rlsClient.query('SET ROLE agenthub_tenant_rls_test');
+    await rlsClient.query('SELECT set_config(\'app.tenant_id\', $1, false)', [tenantId]);
+    const tenantA = await rlsClient.query('SELECT id FROM projects ORDER BY id');
+    assert.deepEqual(tenantA.rows.map((row) => row.id), [projectId], 'RLS must hide other tenants projects');
+    await rlsClient.query('SELECT set_config(\'app.tenant_id\', $1, false)', [otherTenantId]);
+    const tenantB = await rlsClient.query('SELECT id FROM projects ORDER BY id');
+    assert.deepEqual(tenantB.rows.map((row) => row.id), [otherProjectId], 'RLS tenant context must switch the visible tenant');
+    await rlsClient.query('SELECT set_config(\'app.tenant_id\', \'\', false)');
+    const noTenant = await rlsClient.query('SELECT id FROM projects');
+    assert.equal(noTenant.rowCount, 0, 'missing tenant context must fail closed');
+  } finally {
+    await rlsClient.query('RESET ROLE');
+    rlsClient.release();
+  }
   await pool.query('INSERT INTO users (id, external_subject) VALUES ($1, $2), ($3, $4)', [
     requesterId, 'integration-requester', approverId, 'integration-approver'
   ]);
@@ -95,8 +118,8 @@ try {
   const wrongDigest = await createApproval('approved', new Date(Date.now() + 60_000));
   assert.equal(await consume(wrongDigest, { executionDigest: 'not-a-sha256-digest' }), false, 'invalid execution digest must be denied');
 
-  process.stdout.write('PostgreSQL approval integration checks passed: concurrency, one-time use, expiry, decision state, action/resource/digest binding, audit event and worker grants.\\n');
+  process.stdout.write('PostgreSQL integration checks passed: tenant RLS isolation, fail-closed missing tenant context, approval concurrency, one-time use, expiry, decision state, action/resource/digest binding, audit event and worker grants.\\n');
 } finally {
-  await pool.query('DELETE FROM tenants WHERE id = $1', [tenantId]).catch(() => undefined);
+  await pool.query('DELETE FROM tenants WHERE id = $1 OR id = $2', [tenantId, '88888888-8888-4888-8888-888888888888']).catch(() => undefined);
   await pool.end();
 }
