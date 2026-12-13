@@ -15,6 +15,7 @@ export function createRepositoryInventory(snapshot: GitHubRepositorySnapshot) {
   const manifest = {
     adapter: 'github-repository-inventory',
     dimension: 'D1',
+    check: 'repository_tree_inventory',
     outcome: snapshot.fileCount > 0 ? 'passed' : 'failed',
     repository: snapshot.fullName,
     repositoryId: snapshot.repositoryId,
