@@ -229,6 +229,40 @@ export async function executeApprovedSandbox(
   if (!consumed) throw new SandboxExecutionError('SANDBOX_APPROVAL_DENIED');
 
   const fetcher = dependencies.fetcher ?? fetch;
+  // Reconcile a prior dispatch before attempting the idempotent POST again.
+  try {
+    const statusResponse = await fetcher(new URL(`/v1/executions/${input.executionId}?tenantId=${encodeURIComponent(input.tenantId)}`, config.endpoint), {
+      method: 'GET',
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+      headers: { authorization: 'Bearer ' + config.bearerToken }
+    });
+    if (statusResponse.status === 200) {
+      const status = JSON.parse(await readBoundedBody(statusResponse, 16_384)) as {
+        executionId?: string; tenantId?: string; digest?: string; state?: string; response?: SignedAttestation | null;
+      };
+      if (status.executionId !== input.executionId || status.tenantId !== input.tenantId || status.digest !== executionDigest) {
+        throw new SandboxExecutionError('SANDBOX_STATUS_BINDING_MISMATCH_GRANT_CONSUMED');
+      }
+      if (status.state === 'completed' && status.response) {
+        try { return verifyAttestation(status.response, input, executionDigest, config.attestationKey); }
+        catch (error) {
+          if (error instanceof SandboxExecutionError) throw new SandboxExecutionError(error.code + '_GRANT_CONSUMED');
+          throw new SandboxExecutionError('SANDBOX_ATTESTATION_INVALID_GRANT_CONSUMED');
+        }
+      }
+      if (status.state === 'unknown' || status.state === 'running') {
+        throw new SandboxExecutionError('SANDBOX_REMOTE_EXECUTION_PENDING_GRANT_CONSUMED');
+      }
+      throw new SandboxExecutionError('SANDBOX_REMOTE_EXECUTION_STATE_INVALID_GRANT_CONSUMED');
+    }
+    if (statusResponse.status !== 404) {
+      throw new SandboxExecutionError('SANDBOX_STATUS_QUERY_FAILED_GRANT_CONSUMED');
+    }
+  } catch (error) {
+    if (error instanceof SandboxExecutionError) throw error;
+    // A transient status-query outage is safe to follow with the same immutable idempotent POST.
+  }
   let response: Response;
   try {
     response = await fetcher(new URL('/v1/executions', config.endpoint), {
