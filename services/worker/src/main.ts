@@ -112,7 +112,7 @@ async function execute(item: WorkItem): Promise<void> {
   if (typeof revision !== 'string') throw new Error('SOURCE_REVISION_MISSING');
   const evidenceItems: Array<{
     adapter: string; dimension: string; check: string; outcome: string;
-    limitations: string[]; sha256: string; [key: string]: unknown;
+    limitations: string[]; sha256: string;
   }> = [];
 
   if (item.payload.repositoryConnectionId) {
