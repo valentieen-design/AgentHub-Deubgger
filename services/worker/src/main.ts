@@ -71,6 +71,22 @@ async function claim(): Promise<WorkItem | null> {
            WHERE tenant_id = $1 AND id = $2 AND status IN ('queued','running')`,
           [expired.tenant_id, expired.run_id]
         );
+      } else if (expired.kind === 'repository_patch') {
+        const patch = await client.query<{ execution_id: string; state: string }>(
+          'SELECT execution_id,state FROM repository_patch_executions WHERE tenant_id=$1 AND work_item_id=$2',
+          [expired.tenant_id,expired.id]
+        );
+        const record = patch.rows[0];
+        if (record && (record.state === 'prepared' || record.state === 'applying' || record.state === 'unknown')) {
+          const nextState = record.state === 'prepared' ? 'failed' : 'unknown';
+          await client.query(
+            `SELECT public.transition_repository_patch_execution(
+              $1::uuid,$2::uuid,$3::text[],$4::text,$5::jsonb
+            )`,
+            [record.execution_id,expired.tenant_id,[record.state],nextState,
+              JSON.stringify({errorCode:'LEASE_EXPIRED_MAX_ATTEMPTS',workItemId:expired.id})]
+          );
+        }
       }
       await appendEvent(client, expired.tenant_id, expired.run_id, 'worker.dead_letter', {
         workItemId: expired.id, reason: 'LEASE_EXPIRED_MAX_ATTEMPTS', kind: expired.kind
