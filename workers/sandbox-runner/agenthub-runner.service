@@ -19,6 +19,7 @@ ProtectSystem=strict
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=false
+Delegate=yes
 LockPersonality=true
 RestrictSUIDSGID=true
 RestrictRealtime=true
