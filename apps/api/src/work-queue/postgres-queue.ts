@@ -27,29 +27,7 @@ export async function claimWorkItem(
 ): Promise<ClaimedWorkItem | null> {
   const leaseSeconds = Math.max(10, Math.min(input.leaseSeconds ?? 60, 900));
   const result = await client.query<ClaimedWorkItem>(
-    `WITH exhausted AS (
-       UPDATE work_items SET status = 'dead_letter', lease_owner = NULL,
-         lease_token = NULL, lease_expires_at = NULL,
-         last_error_code = COALESCE(last_error_code, 'LEASE_EXPIRED_MAX_ATTEMPTS'), updated_at = now()
-       WHERE status = 'leased' AND lease_expires_at < now() AND attempts >= max_attempts
-       RETURNING id
-     ), candidate AS (
-       SELECT id FROM work_items
-       WHERE (status = 'queued' AND available_at <= now())
-          OR (status = 'leased' AND lease_expires_at < now() AND attempts < max_attempts)
-       ORDER BY available_at, created_at
-       FOR UPDATE SKIP LOCKED
-       LIMIT 1
-     )
-     UPDATE work_items AS item
-     SET status = 'leased', attempts = item.attempts + 1,
-         lease_owner = $1, lease_token = gen_random_uuid(),
-         lease_expires_at = now() + ($2::text || ' seconds')::interval,
-         updated_at = now()
-     FROM candidate
-     WHERE item.id = candidate.id
-     RETURNING item.id, item.tenant_id, item.run_id, item.kind, item.payload,
-               item.attempts, item.lease_token`,
+    'SELECT * FROM public.claim_fair_work_item($1, $2)',
     [input.workerId, leaseSeconds],
   );
   return result.rows[0] ?? null;

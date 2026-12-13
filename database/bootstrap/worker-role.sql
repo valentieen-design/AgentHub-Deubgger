@@ -44,3 +44,7 @@ GRANT EXECUTE ON FUNCTION public.consume_governance_approval(uuid, uuid, text, t
 
 -- Explicitly do not grant access to users, memberships, audit_events,
 -- governance_approvals, or repository secrets outside the existing linkage.
+
+-- Worker claims are delegated to the row-locking fair-scheduler function.
+GRANT EXECUTE ON FUNCTION public.claim_fair_work_item(text, integer) TO agenthub_worker;
+GRANT SELECT ON TABLE tenant_plan_assignments, plan_catalog TO agenthub_worker;
