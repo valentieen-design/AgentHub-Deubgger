@@ -38,7 +38,7 @@ export function validateRepositoryPatchFiles(files: unknown): RepositoryPatchFil
       || path.startsWith('/') || path.includes('\\') || path.includes(':')
       || segments.some(part => !part || part === '.' || part === '..' || forbidden.has(part.toLowerCase()) || part.toLowerCase().startsWith('.env.'))
       || !allowedExtensions.some(extension => lowerPath.endsWith(extension))
-      || content.includes('\\0')) throw new Error('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
+      || content.includes('\0')) throw new Error('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
     if (seen.has(path)) throw new Error('PATCH_DUPLICATE_FILE_PATH');
     seen.add(path);
     bytes += Buffer.byteLength(content, 'utf8');
