@@ -2,7 +2,7 @@
 
 ## Status
 
-This directory defines the contract for an independently hosted runner. The repository contains the worker-side client and attestation verifier; it does **not** contain a production sandbox daemon or a configured runner endpoint. Dispatch is fail-closed when configuration is absent. Do not replace this boundary with `child_process`, shell execution, Docker socket access from the worker, or an in-process fallback.
+This directory defines the contract for an independently hosted runner. The repository now contains the authenticated API enqueue path, durable queue item, worker-side remote client, approval-consumption primitive and attestation verifier. It does **not** contain a production sandbox daemon or a configured runner endpoint. Dispatch is fail-closed when configuration is absent. Do not replace this boundary with `child_process`, shell execution, Docker socket access from the worker, or an in-process fallback.
 
 ## API
 
@@ -43,12 +43,13 @@ The runner must not accept arbitrary shell strings. Operations map to fixed, rev
 The response is JSON with `attestation` and `signature`. The signature is lowercase hex HMAC-SHA256 over canonical JSON (recursively sorted object keys, arrays preserved) of the exact attestation object. The HMAC key is provisioned out-of-band and must be distinct from the bearer token. Rotate keys through a coordinated versioned deployment; never log them.
 
 Required attestation fields:
+- `approvalId`, `resourceId`, `executionDigest`, `workerId`;
 - `executionId`, `tenantId`, `sourceRevision`, `sourceBundleSha256`, `imageDigest`, `operation`;
 - `startedAt`, `finishedAt`, `exitCode`, `stdoutSha256`, `stderrSha256`;
 - `sandboxProfile = agenthub-untrusted-v1`;
 - `networkEgress = false`, `readOnlyRootFilesystem = true`, `hostMounts = false`, `privileged = false`, `allCapabilitiesDropped = true`.
 
-The worker verifies the HMAC in constant time, binds the attestation to the exact tenant, execution, source, image and operation, checks the isolation assertions, timestamps, exit code and output digests, and rejects malformed or oversized responses. HMAC provides shared-key integrity/authentication; it is not a public-key signature or non-repudiation.
+The worker verifies the HMAC in constant time, binds the attestation to the exact approval, resource, execution digest, tenant, source, image and operation, checks the isolation assertions, timestamps, exit code and output digests, and rejects malformed or oversized responses. HMAC provides shared-key integrity/authentication; it is not a public-key signature or non-repudiation.
 
 ## Approval and dispatch
 
@@ -59,9 +60,11 @@ The only worker-side dispatch entrypoint is `executeApprovedSandbox` in `service
 4. dispatches only after successful consumption;
 5. verifies the signed attestation before returning it.
 
-Approval consumption happens before the remote network call. If dispatch fails, the grant remains consumed. Do not retry with a new execution ID or silently recycle the grant; reconcile the original idempotency key with the runner, or obtain a new human approval. This is deliberately fail-closed, but a durable transactional outbox is still required before production-grade recovery.
+Approval consumption happens before the remote network call. Migration `0010_approval_execution_idempotency.sql` permits a retry only when the tenant, approval, action, resource, execution UUID and canonical digest exactly match the already-consumed grant. This allows the worker to retry with the same immutable execution ID while the runner deduplicates by `Idempotency-Key`; changed inputs or a new execution ID are denied. The runner must retain idempotency results long enough to cover the queue retry/recovery window. A durable transactional outbox and explicit reconciliation process are still required before production-grade recovery.
 
 ## Configuration and acceptance
+
+The API accepts `POST /projects/:projectId/runs/:runId/sandbox-execution` only for an authenticated tenant owner/admin/engineer, a successful diagnostic run, and an unexpired approved `sandbox_execute` grant bound to `run:<runId>`. It inserts one durable `sandbox_execute` queue item per run. The worker rechecks the run revision, consumes the approval immediately before dispatch, and persists the verified signed attestation as tenant-scoped evidence.
 
 The worker adapter requires:
 - `AGENTHUB_SANDBOX_URL` — HTTPS runner base URL;
@@ -70,6 +73,6 @@ The worker adapter requires:
 - `AGENTHUB_SANDBOX_IMAGE_DIGEST` — immutable approved image digest;
 - `AGENTHUB_SANDBOX_ARTIFACT_HOSTS` — comma-separated exact host allowlist.
 
-These values are intentionally not read from user-controlled job payloads. They must be loaded from the worker's secret/configuration provider by the eventual execution service.
+These values are intentionally not read from user-controlled job payloads. They are loaded from the worker process environment, which must be populated only by its secret/configuration provider.
 
 Before enabling the endpoint, prove from the runner itself: isolation profile enforcement, egress denial, resource exhaustion handling, process-tree termination, idempotency under duplicate requests, cleanup after crashes, digest mismatch rejection, attestation key rotation, host escape resistance, and cross-tenant request isolation. A worker-side attestation check cannot prove that the runner told the truth; production acceptance requires independent runner security review and live adversarial tests.
