@@ -44,6 +44,7 @@ test('capability registry reports only implemented canonical dimensions as exper
     'D3_SEMANTICS_TYPES',
     'D4_CONTROL_DATA_FLOW',
     'D6_CONCURRENCY_DISTRIBUTION',
+    'D7_MEMORY_RESOURCES',
     'D12_INFRASTRUCTURE_SECURITY',
     'D1_SOURCE_REPOSITORY',
     'D2_SYNTAX_GRAMMAR'
