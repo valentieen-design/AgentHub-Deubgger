@@ -30,6 +30,7 @@ The canonical dimension mapping follows the AgentHub Omega TITAN Enterprise Arch
 - **D2:** TypeScript/JavaScript parser diagnostics (experimental).
 - **D3:** bounded in-memory TypeScript/JavaScript semantic type checks (experimental; project tsconfig and external package declarations are not loaded).
 - **D4:** intra-file request-input-to-sensitive-sink taint heuristics (experimental; no full CFG, call graph or interprocedural analysis).
+- **D6:** static async-ordering and unobserved-promise heuristics (experimental; no race detector, lock graph or distributed trace).
 - **D10:** static cryptographic algorithm/API misuse patterns (experimental; no vectors, fuzzing or certification).
 - **D11:** static wall-clock, timezone and date-parsing patterns (experimental; no live clock telemetry).
 - **D12:** static package-manifest, lockfile, secret-pattern, pipeline/container, infrastructure-as-code and runtime-security checks (experimental).
