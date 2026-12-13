@@ -37,6 +37,7 @@ export function IdentityProvider({ children }: { children: React.ReactNode }) {
       post_logout_redirect_uri: window.location.origin,
       response_type: 'code',
       scope: process.env.NEXT_PUBLIC_OIDC_SCOPE || 'openid profile email',
+      ...(process.env.NEXT_PUBLIC_OIDC_AUDIENCE ? { extraQueryParams: { audience: process.env.NEXT_PUBLIC_OIDC_AUDIENCE } } : {}),
       userStore: new WebStorageStateStore({ store: window.sessionStorage }),
       monitorSession: false,
       automaticSilentRenew: false,
