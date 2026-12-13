@@ -21,6 +21,34 @@ import { cancelQueuedWorkForRun, enqueueDiagnosticRun } from '../work-queue/post
 import { createDiagnosticEventStream } from './diagnostic-event-stream';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function validatePatchFiles(value: unknown): Array<{ path: string; content: string }> {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 20) throw new BadRequestException('PATCH_FILE_COUNT_OUT_OF_RANGE');
+  const files: Array<{ path: string; content: string }> = [];
+  const seen = new Set<string>();
+  let totalBytes = 0;
+  for (const candidate of value) {
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) throw new BadRequestException('PATCH_FILE_INVALID');
+    const file = candidate as Record<string, unknown>;
+    if (typeof file.path !== 'string' || typeof file.content !== 'string') throw new BadRequestException('PATCH_FILE_INVALID');
+    const path = file.path, content = file.content;
+    const segments = path.split('/');
+    const lowerPath = path.toLowerCase();
+    const forbidden = new Set(['.git','.env','secrets','secret','credentials','credential','node_modules']);
+    const allowedExtensions = ['.ts','.tsx','.js','.jsx','.json','.md','.yml','.yaml','.css','.scss','.html','.sql','.sh','.toml','.xml'];
+    if (path.length < 1 || path.length > 240 || content.length > 128 * 1024
+      || path.startsWith('/') || path.includes('\\') || path.includes(':')
+      || segments.some(part => !part || part === '.' || part === '..' || forbidden.has(part.toLowerCase()) || part.toLowerCase().startsWith('.env.'))
+      || !allowedExtensions.some(extension => lowerPath.endsWith(extension))
+      || content.includes('\0')) throw new BadRequestException('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
+    if (seen.has(path)) throw new BadRequestException('PATCH_DUPLICATE_FILE_PATH');
+    seen.add(path);
+    totalBytes += Buffer.byteLength(content, 'utf8');
+    files.push({ path, content });
+  }
+  if (totalBytes > 512 * 1024) throw new BadRequestException('PATCH_TOTAL_SIZE_EXCEEDED');
+  return files.sort((a,b) => a.path.localeCompare(b.path));
+}
+
 
 @Controller('projects/:projectId/runs')
 @UseGuards(OidcAuthGuard)
@@ -202,6 +230,56 @@ export class DiagnosticRunsController {
 
 
 
+  @Post(':runId/repository-patches/preview')
+  async previewRepositoryPatch(
+    @Req() request: AuthenticatedRequest,
+    @Param('projectId') projectId: string,
+    @Param('runId') runId: string,
+    @Body() body: unknown,
+  ) {
+    const principal = this.principal(request);
+    this.assertUuid(projectId,'INVALID_PROJECT_ID');
+    this.assertUuid(runId,'INVALID_RUN_ID');
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('INVALID_REPOSITORY_PATCH_BODY');
+    const input = body as Record<string,unknown>;
+    if (typeof input.repositoryConnectionId !== 'string' || !UUID.test(input.repositoryConnectionId)) {
+      throw new BadRequestException('INVALID_REPOSITORY_PATCH_BINDING');
+    }
+    const files = validatePatchFiles(input.files);
+    return this.database.withTenant(principal,async (client,membership) => {
+      if (!['owner','admin','engineer'].includes(membership.role)) throw new ForbiddenException('REPOSITORY_PATCH_FORBIDDEN');
+      const runResult=await client.query(
+        'SELECT id,source_revision,status FROM diagnostic_runs WHERE tenant_id=$1 AND project_id=$2 AND id=$3',
+        [principal.tenantId,projectId,runId]
+      );
+      const run=runResult.rows[0];
+      if(!run) throw new NotFoundException('DIAGNOSTIC_RUN_NOT_FOUND');
+      if(run.status!=='succeeded'||typeof run.source_revision!=='string'||!/^[a-f0-9]{40}$/i.test(run.source_revision)) {
+        throw new ConflictException('PATCH_REQUIRES_SUCCESSFUL_PINNED_DIAGNOSTIC_RUN');
+      }
+      const connectionResult=await client.query(
+        "SELECT id,provider,external_repo_id,credential_reference FROM repository_connections WHERE tenant_id=$1 AND project_id=$2 AND id=$3",
+        [principal.tenantId,projectId,input.repositoryConnectionId]
+      );
+      const connection=connectionResult.rows[0];
+      if(!connection) throw new NotFoundException('REPOSITORY_CONNECTION_NOT_FOUND');
+      const installationId=/^github-app-installation:\/\/(\d{1,20})$/.exec(connection.credential_reference)?.[1];
+      if(connection.provider!=='github'||!installationId||!/^\d{1,20}$/.test(connection.external_repo_id)||!Number.isSafeInteger(Number(connection.external_repo_id))) {
+        throw new ConflictException('GITHUB_APP_INSTALLATION_REQUIRED');
+      }
+      const digest=createHash('sha256').update(JSON.stringify({
+        tenantId:principal.tenantId,approvalId:'pending',repositoryConnectionId:input.repositoryConnectionId,
+        baseCommitSha:run.source_revision,files
+      })).digest('hex');
+      const patchDigest=createHash('sha256').update(JSON.stringify({
+        tenantId:principal.tenantId,repositoryConnectionId:input.repositoryConnectionId,
+        baseCommitSha:run.source_revision,files
+      })).digest('hex');
+      const resourceId=`run:${runId}:repo:${connection.external_repo_id}:base:${run.source_revision}:patch:${patchDigest}`;
+      return { preview:{resourceId,patchDigest,baseCommitSha:run.source_revision,repositoryId:connection.external_repo_id,fileCount:files.length,totalBytes:files.reduce((sum,file)=>sum+Buffer.byteLength(file.content,'utf8'),0)} };
+    });
+  }
+
   @Post(':runId/repository-patches')
   async createRepositoryPatch(
     @Req() request: AuthenticatedRequest,
@@ -218,33 +296,7 @@ export class DiagnosticRunsController {
       || typeof input.repositoryConnectionId !== 'string' || !UUID.test(input.repositoryConnectionId)) {
       throw new BadRequestException('INVALID_REPOSITORY_PATCH_BINDING');
     }
-    if (!Array.isArray(input.files) || input.files.length < 1 || input.files.length > 20) {
-      throw new BadRequestException('PATCH_FILE_COUNT_OUT_OF_RANGE');
-    }
-    const files: Array<{ path: string; content: string }> = [];
-    const seen = new Set<string>();
-    let totalBytes = 0;
-    for (const candidate of input.files) {
-      if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) throw new BadRequestException('PATCH_FILE_INVALID');
-      const file = candidate as Record<string, unknown>;
-      if (typeof file.path !== 'string' || typeof file.content !== 'string') throw new BadRequestException('PATCH_FILE_INVALID');
-      const path = file.path, content = file.content;
-      const segments = path.split('/');
-      const lowerPath = path.toLowerCase();
-      const forbidden = new Set(['.git','.env','secrets','secret','credentials','credential','node_modules']);
-      const allowedExtensions = ['.ts','.tsx','.js','.jsx','.json','.md','.yml','.yaml','.css','.scss','.html','.sql','.sh','.toml','.xml'];
-      if (path.length < 1 || path.length > 240 || content.length > 128 * 1024
-        || path.startsWith('/') || path.includes('\\') || path.includes(':')
-        || segments.some(part => !part || part === '.' || part === '..' || forbidden.has(part.toLowerCase()) || part.toLowerCase().startsWith('.env.'))
-        || !allowedExtensions.some(extension => lowerPath.endsWith(extension))
-        || content.includes('\0')) throw new BadRequestException('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
-      if (seen.has(path)) throw new BadRequestException('PATCH_DUPLICATE_FILE_PATH');
-      seen.add(path);
-      totalBytes += Buffer.byteLength(content, 'utf8');
-      files.push({ path, content });
-    }
-    if (totalBytes > 512 * 1024) throw new BadRequestException('PATCH_TOTAL_SIZE_EXCEEDED');
-    files.sort((a,b) => a.path.localeCompare(b.path));
+    const files = validatePatchFiles(input.files);
     return this.database.withTenant(principal, async (client, membership) => {
       if (!['owner','admin','engineer'].includes(membership.role)) throw new ForbiddenException('REPOSITORY_PATCH_FORBIDDEN');
       const runResult = await client.query(
