@@ -16,6 +16,7 @@ export class DatabaseService implements OnModuleDestroy {
           idleTimeoutMillis: 30_000,
           query_timeout: 3_000,
           application_name: 'agenthub-api',
+          ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : undefined,
         })
       : null;
   }

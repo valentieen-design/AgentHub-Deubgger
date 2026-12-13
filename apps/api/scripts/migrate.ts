@@ -15,7 +15,15 @@ async function main(): Promise<void> {
   const migrationsDir = candidates.find((candidate) => existsSync(candidate));
   if (!migrationsDir) throw new Error('Could not locate database/migrations');
 
-  const pool = new Pool({ connectionString, max: 1, application_name: 'agenthub-migrator' });
+  if (process.env.NODE_ENV === 'production' && process.env.DATABASE_SSL !== 'true') {
+    throw new Error('PRODUCTION_DATABASE_TLS_REQUIRED');
+  }
+  const pool = new Pool({
+    connectionString,
+    max: 1,
+    application_name: 'agenthub-migrator',
+    ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : undefined,
+  });
   const client = await pool.connect();
   let lockAcquired = false;
   try {

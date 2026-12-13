@@ -37,8 +37,13 @@ interface WorkItem {
 const connectionString = process.env.WORKER_DATABASE_URL;
 if (!connectionString) throw new Error('WORKER_DATABASE_URL_REQUIRED');
 
+if (process.env.NODE_ENV === 'production' && process.env.WORKER_DATABASE_SSL !== 'true') {
+  throw new Error('PRODUCTION_WORKER_DATABASE_TLS_REQUIRED');
+}
+
 const pool = new Pool({
   connectionString,
+  ssl: process.env.WORKER_DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : undefined,
   max: Number(process.env.WORKER_DB_POOL_MAX ?? 2),
   connectionTimeoutMillis: 5_000,
   idleTimeoutMillis: 10_000,

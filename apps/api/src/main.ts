@@ -21,7 +21,20 @@ function configuredCorsOrigins(): string[] {
   return [...new Set(origins)];
 }
 
+function validateProductionConfiguration(): void {
+  if (process.env.NODE_ENV !== 'production') return;
+  const required = ['DATABASE_URL','DATABASE_SSL','OIDC_ISSUER','OIDC_AUDIENCE','OIDC_JWKS_URL','CORS_ORIGIN'];
+  const missing = required.filter((key) => !process.env[key]?.trim());
+  if (missing.length) throw new Error('PRODUCTION_CONFIGURATION_MISSING:' + missing.join(','));
+  if (process.env.DATABASE_SSL !== 'true') throw new Error('PRODUCTION_DATABASE_TLS_REQUIRED');
+  for (const key of ['OIDC_ISSUER','OIDC_JWKS_URL']) {
+    const value = new URL(process.env[key]!);
+    if (value.protocol !== 'https:') throw new Error('PRODUCTION_IDENTITY_URL_MUST_USE_HTTPS:' + key);
+  }
+}
+
 async function bootstrap() {
+  validateProductionConfiguration();
   const corsOrigins = configuredCorsOrigins();
   const app = await NestFactory.create(AppModule, {
     bodyParser: false,
@@ -32,6 +45,8 @@ async function bootstrap() {
     response.setHeader('X-Frame-Options', 'DENY');
     response.setHeader('Referrer-Policy', 'no-referrer');
     response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    response.setHeader('Content-Security-Policy', "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    if (process.env.NODE_ENV === 'production') response.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Request-ID', randomUUID());
     next();
