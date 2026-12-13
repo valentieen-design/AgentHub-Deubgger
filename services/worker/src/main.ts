@@ -589,7 +589,8 @@ async function retry(item: WorkItem, error: unknown): Promise<void> {
          available_at = now() + ($3::text || ' seconds')::interval,
          lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
          last_error_code = $4, updated_at = now()
-       WHERE id = $1 AND status = 'leased' AND lease_token = $2::uuid RETURNING status`,
+       WHERE id = $1 AND status = 'leased' AND lease_token = $2::uuid
+         AND lease_expires_at > now() RETURNING status`,
       [item.id, item.lease_token, delay, code, terminalPatchError]
     );
     if (result.rows[0]?.status === 'dead_letter') {
