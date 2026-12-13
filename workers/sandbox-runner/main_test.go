@@ -6,6 +6,7 @@ import (
   "compress/gzip"
   "os"
   "net/http/httptest"
+  "net/http"
   "path/filepath"
   "testing"
 )
@@ -91,4 +92,19 @@ func TestExecutionStatusEndpointIsTenantScoped(t *testing.T) {
   req.Header.Set("Authorization","Bearer "+s.token)
   res=httptest.NewRecorder();s.handler(res,req)
   if res.Code!=404{t.Fatalf("cross-tenant status leaked: %d",res.Code)}
+}
+
+func TestExecutionStatusRouteIsRegisteredOnServeMux(t *testing.T) {
+  const executionID="44444444-4444-4444-8444-444444444444"
+  const tenantID="11111111-1111-4111-8111-111111111111"
+  s:=Server{token:"runner-test-token-at-least-32-bytes",records:map[string]Record{
+    executionID:{TenantID:tenantID,Digest:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",State:"completed"},
+  }}
+  mux:=http.NewServeMux()
+  mux.HandleFunc("/v1/executions",s.handler)
+  mux.HandleFunc("/v1/executions/",s.handler)
+  req:=httptest.NewRequest("GET","/v1/executions/"+executionID+"?tenantId="+tenantID,nil)
+  req.Header.Set("Authorization","Bearer "+s.token)
+  res:=httptest.NewRecorder();mux.ServeHTTP(res,req)
+  if res.Code!=200 { t.Fatalf("status route was not served: %d %s",res.Code,res.Body.String()) }
 }
