@@ -194,7 +194,17 @@ func (s *Server) run(ctx context.Context,r Request)(Response,error) {
 	return Response{Attestation:a,Signature:s.sign(a)},nil
 }
 func (s *Server) handler(w http.ResponseWriter,r *http.Request) {
-	if r.Method!="POST"||r.URL.Path!="/v1/executions"{http.NotFound(w,r);return}
+  if r.Method=="GET" && strings.HasPrefix(r.URL.Path,"/v1/executions/") {
+    auth:=strings.TrimPrefix(r.Header.Get("Authorization"),"Bearer "); if len(auth)!=len(s.token)||subtle.ConstantTimeCompare([]byte(auth),[]byte(s.token))!=1{http.Error(w,"unauthorized",401);return}
+    id:=strings.TrimPrefix(r.URL.Path,"/v1/executions/"); tenant:=r.URL.Query().Get("tenantId")
+    if !uuidRE.MatchString(id)||!uuidRE.MatchString(tenant){http.Error(w,"not found",404);return}
+    s.mu.Lock(); rec,ok:=s.records[id]; s.mu.Unlock()
+    if !ok||rec.TenantID!=tenant{http.Error(w,"not found",404);return}
+    w.Header().Set("Content-Type","application/json")
+    _=json.NewEncoder(w).Encode(map[string]any{"executionId":id,"tenantId":rec.TenantID,"digest":rec.Digest,"state":rec.State,"response":rec.Response,"updatedAt":rec.UpdatedAt})
+    return
+  }
+  if r.Method!="POST"||r.URL.Path!="/v1/executions"{http.NotFound(w,r);return}
 	auth:=strings.TrimPrefix(r.Header.Get("Authorization"),"Bearer "); if len(auth)!=len(s.token)||subtle.ConstantTimeCompare([]byte(auth),[]byte(s.token))!=1{http.Error(w,"unauthorized",401);return}
 	r.Body=http.MaxBytesReader(w,r.Body,64*1024); defer r.Body.Close(); var req Request; dec:=json.NewDecoder(r.Body); dec.DisallowUnknownFields(); if e:=dec.Decode(&req); e!=nil{http.Error(w,"invalid request",400);return}; var trailing any; if e:=dec.Decode(&trailing);e!=io.EOF{http.Error(w,"trailing request data",400);return}
 	if e:=s.validate(req); e!=nil{http.Error(w,e.Error(),400);return}
