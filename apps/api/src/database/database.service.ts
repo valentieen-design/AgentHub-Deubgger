@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { ForbiddenException, Injectable, OnModuleDestroy, UnauthorizedException } from '@nestjs/common';
 import { Pool, PoolClient } from 'pg';
 import { AuthenticatedPrincipal } from '../auth/auth.types';
 
@@ -57,12 +57,12 @@ export class DatabaseService implements OnModuleDestroy {
         'SELECT id FROM users WHERE external_subject = $1 LIMIT 1',
         [principal.subject],
       );
-      if (!identity.rows[0]) throw new Error('USER_NOT_PROVISIONED');
+      if (!identity.rows[0]) throw new UnauthorizedException('USER_NOT_PROVISIONED');
       const membership = await client.query<{ role: string }>(
         'SELECT role FROM memberships WHERE tenant_id = $1 AND user_id = $2 LIMIT 1',
         [principal.tenantId, identity.rows[0].id],
       );
-      if (!membership.rows[0]) throw new Error('TENANT_MEMBERSHIP_REQUIRED');
+      if (!membership.rows[0]) throw new ForbiddenException('TENANT_MEMBERSHIP_REQUIRED');
       const result = await work(client, { userId: identity.rows[0].id, role: membership.rows[0].role });
       await client.query('COMMIT');
       return result;
