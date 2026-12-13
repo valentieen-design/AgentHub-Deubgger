@@ -8,7 +8,7 @@ The owner must approve the exact Hetzner Console quote and the reviewed Terrafor
 
 ## Proposed first node
 
-- Location: Falkenstein, Germany (`fsn1`, EU-Central).
+- Location: Nuremberg, Germany (`nbg1`, EU-Central).
 - Image: Ubuntu 24.04 LTS, x86-64.
 - Type: `ccx23`, dedicated AMD vCPU; 4 vCPU, 16 GB RAM, 160 GB NVMe.
 - Scale-up: `ccx33`, 8 dedicated vCPU, 32 GB RAM, 240 GB NVMe.
@@ -28,7 +28,7 @@ The runner daemon must remain on loopback (`127.0.0.1:8443`). A separately revie
 
 ## Terraform review workflow
 
-1. Obtain the live price and availability quote in Hetzner Console for CCX23 at fsn1. Include VAT, IPv4, backups if selected, traffic, and any other resources. Prices and availability can change.
+1. Obtain the live price and availability quote in Hetzner Console for CCX23 at nbg1. Include VAT, IPv4, backups if selected, traffic, and any other resources. Prices and availability can change.
 2. Agree the operator public SSH key, fixed administrator CIDR and worker VPN source CIDRs. Never place a private key or API token in this directory.
 3. Copy `terraform.tfvars.example` to a local `terraform.tfvars` and replace every placeholder.
 4. Provide `HCLOUD_TOKEN` through a secure environment/secret manager. Do not put it in a file committed to Git.
@@ -45,12 +45,12 @@ Cloud-init only performs initial OS updates, installs AppArmor/audit packages an
 After a host is approved and provisioned:
 
 1. Verify Ubuntu/kernel, cgroup v2 and AppArmor.
-2. Install a specifically pinned `runsc` package using `../../workers/sandbox-runner/scripts/install-gvisor.sh`; record the exact package and binary version.
+2. Install a specifically pinned `runsc` package using `bash ../../workers/sandbox-runner/scripts/install-gvisor.sh`; record the exact package and binary version.
 3. Build and publish the approved runtime rootfs offline. Pin its OCI digest and the complete rootfs tree hash. The image must contain only reviewed fixed `test`, `build` and `lint` entrypoints.
 4. Write the root-owned runner environment file with mode 0600 using a secrets manager. Use separate high-entropy bearer and HMAC keys. Never paste secrets into chat or Git.
 5. Author and review a dedicated AppArmor profile for the exact daemon/runsc behavior. Load it in enforce mode. The profile is deliberately not fabricated here: it must be validated against the real kernel, runsc version, mount/cgroup behavior and service capabilities on the dedicated host.
 6. Configure a private VPN route and TLS reverse proxy. Keep the Go daemon bound to loopback. The public firewall must not expose the runner API.
-7. Install the systemd unit, then run `../../workers/sandbox-runner/scripts/runner-host-preflight.sh`. The preflight must pass before enabling dispatch.
+7. Install the systemd unit, then run `bash ../../workers/sandbox-runner/scripts/runner-host-preflight.sh`. The preflight must pass before enabling dispatch.
 8. Run adversarial isolation, egress/DNS denial, resource exhaustion, process cleanup, crash recovery, archive traversal, SSRF and cross-tenant tests on this exact host image/kernel/runsc/profile.
 9. Obtain independent security assessment. Do not self-certify host escape resistance.
 
