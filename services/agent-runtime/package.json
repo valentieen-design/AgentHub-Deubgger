@@ -9,5 +9,19 @@
   "devDependencies": {
     "@types/node": "^22.10.2",
     "typescript": "^5.7.2"
+  },
+  "exports": {
+    "./model-gateway": {
+      "types": "./dist/model-gateway.d.ts",
+      "default": "./dist/model-gateway.js"
+    },
+    "./supervisor": {
+      "types": "./dist/supervisor.d.ts",
+      "default": "./dist/supervisor.js"
+    },
+    "./agents/registry": {
+      "types": "./dist/agents/registry.d.ts",
+      "default": "./dist/agents/registry.js"
+    }
   }
 }
