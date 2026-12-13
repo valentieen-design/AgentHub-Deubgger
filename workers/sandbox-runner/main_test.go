@@ -1,6 +1,7 @@
 package main
 
 import (
+  "encoding/json"
   "archive/tar"
   "compress/gzip"
   "os"
