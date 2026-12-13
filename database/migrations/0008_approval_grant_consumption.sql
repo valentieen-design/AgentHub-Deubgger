@@ -31,7 +31,9 @@ CREATE OR REPLACE FUNCTION public.consume_governance_approval(
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $$
+AS $
+DECLARE
+  v_consumed_approval_id uuid;
 BEGIN
   IF p_action NOT IN ('repository_write', 'propose_patch', 'sandbox_execute')
     OR p_resource_id IS NULL OR length(p_resource_id) NOT BETWEEN 1 AND 256
@@ -55,9 +57,27 @@ BEGIN
     AND expires_at > clock_timestamp()
     AND consumed_at IS NULL
     AND decided_by IS NOT NULL
-    AND decided_by <> requested_by;
+    AND decided_by <> requested_by
+  RETURNING id INTO v_consumed_approval_id;
 
-  RETURN FOUND;
+  IF v_consumed_approval_id IS NULL THEN
+    RETURN FALSE;
+  END IF;
+
+  INSERT INTO public.audit_events
+    (tenant_id, actor_id, action, resource_type, resource_id, decision, details)
+  VALUES
+    (p_tenant_id, NULL, 'governance.approval.consumed', 'governance_approval',
+     v_consumed_approval_id, 'consumed',
+     jsonb_build_object(
+       'approvedAction', p_action,
+       'resourceId', p_resource_id,
+       'executionId', p_execution_id,
+       'executionDigest', p_execution_digest,
+       'workerId', p_worker_id
+     ));
+
+  RETURN TRUE;
 END;
 $$;
 
