@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { PoolClient } from 'pg';
-import { enqueueDiagnosticRun, claimWorkItem, completeWorkItem, retryWorkItem } from '../../services/orchestrator/src/postgres-queue';
+import { enqueueDiagnosticRun, claimWorkItem, completeWorkItem, retryWorkItem } from '../../apps/api/src/work-queue/postgres-queue';
 
 function clientReturning<T>(rows: T[] = [], rowCount = rows.length) {
   const calls: Array<{ sql: string; values: unknown[] }> = [];
