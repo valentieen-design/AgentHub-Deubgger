@@ -81,7 +81,7 @@ Do not expose planned capabilities as available product features until implement
 
 
 ## Approval execution-boundary milestone (2026-12-13)
-- Added migration `0008_approval_grant_consumption.sql` with a narrowly scoped SECURITY DEFINER function that atomically consumes an approved governance record once, bound to tenant, action, resource, execution ID and execution digest. It rejects expired, unapproved, mismatched and previously consumed requests.
+- Added migration `0008_approval_grant_consumption.sql` with a narrowly scoped SECURITY DEFINER function that atomically consumes an approved governance record once, bound to tenant, action, resource, execution ID and execution digest. It rejects expired, unapproved, mismatched and previously consumed requests, and records consumption in the audit log.
 - The worker database role receives EXECUTE on that function only; it does not receive direct SELECT/UPDATE access to `governance_approvals`.
 - Added a typed worker client and unit tests for grant-consumption outcomes. The primitive is not yet connected to a repository-write, patch or sandbox execution path because those mutation executors do not exist. No approved record should be treated as an executable capability until that path is wired and integration-tested.
 - CI run #448 passed at commit `70205f32a8dff305a6406c3e819f948ba7a26a71`, including typecheck, tests and production build.
