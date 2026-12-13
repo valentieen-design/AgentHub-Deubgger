@@ -405,15 +405,15 @@ async function executeRepositoryPatch(item: WorkItem): Promise<void> {
   const actualDigest = createHash('sha256').update(canonical).digest('hex');
   if (actualDigest !== patchDigest) throw new Error('PATCH_DIGEST_MISMATCH');
 
-  const linked = await pool.query<{ external_repo_id: string; credential_reference: string; source_revision: string; run_status: string }>(
-    `SELECT rc.external_repo_id, rc.credential_reference, dr.source_revision, dr.status AS run_status
+  const linked = await pool.query<{ external_repo_id: string; provider: string; credential_reference: string; source_revision: string; run_status: string }>(
+    `SELECT rc.external_repo_id, rc.provider, rc.credential_reference, dr.source_revision, dr.status AS run_status
      FROM repository_connections rc
      JOIN diagnostic_runs dr ON dr.tenant_id=rc.tenant_id AND dr.project_id=rc.project_id
      WHERE rc.tenant_id=$1 AND rc.id=$2 AND dr.id=$3`,
     [item.tenant_id, connectionId, item.run_id]
   );
   const repository = linked.rows[0];
-  if (!repository || repository.run_status !== 'succeeded' || repository.source_revision !== baseCommitSha
+  if (!repository || repository.provider !== 'github' || repository.run_status !== 'succeeded' || repository.source_revision !== baseCommitSha
     || repository.external_repo_id !== repositoryId
     || repository.credential_reference !== `github-app-installation://${installationId}`) {
     throw new Error('PATCH_REPOSITORY_OR_BASE_REVISION_MISMATCH');
