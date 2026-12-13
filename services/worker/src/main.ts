@@ -8,6 +8,7 @@ import { createRepositoryInventory } from './repository-diagnostic.js';
 import { inspectTypeScriptSyntax } from './typescript-syntax.js';
 import { inspectTypeScriptSemantics } from './typescript-semantics.js';
 import { inspectControlDataFlow } from './control-data-flow.js';
+import { inspectConcurrencyPatterns } from './concurrency-audit.js';
 import { inspectDependencyManifests } from './dependency-manifest.js';
 import { scanForSecretPatterns } from './secret-scan.js';
 import { inspectDependencyReproducibility } from './dependency-reproducibility.js';
@@ -187,6 +188,11 @@ async function executeDiagnostic(item: WorkItem): Promise<void> {
     evidenceItems.push({
       ...dataFlow,
       sha256: createHash('sha256').update(JSON.stringify(dataFlow)).digest('hex')
+    });
+    const concurrency = inspectConcurrencyPatterns(snapshot.sourceFiles);
+    evidenceItems.push({
+      ...concurrency,
+      sha256: createHash('sha256').update(JSON.stringify(concurrency)).digest('hex')
     });
     evidenceItems.push(inspectDependencyManifests(snapshot.sourceFiles));
     evidenceItems.push(scanForSecretPatterns(snapshot.sourceFiles));
