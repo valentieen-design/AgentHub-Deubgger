@@ -244,9 +244,13 @@ async function retry(item: WorkItem, error: unknown): Promise<void> {
         [item.tenant_id, item.run_id]
       );
     }
-    if (result.rows[0]) {
+    if (result.rows[0]?.status === 'dead_letter') {
+      await appendEvent(client, item.tenant_id, item.run_id, 'worker.dead_letter', {
+        workItemId: item.id, errorCode: code, reason: 'MAX_ATTEMPTS_EXCEEDED'
+      });
+    } else if (result.rows[0]?.status === 'queued') {
       await appendEvent(client, item.tenant_id, item.run_id, 'worker.retry_scheduled', {
-        workItemId: item.id, errorCode: code, status: result.rows[0].status, retryDelaySeconds: delay
+        workItemId: item.id, errorCode: code, retryDelaySeconds: delay
       });
     }
     await client.query('COMMIT');
