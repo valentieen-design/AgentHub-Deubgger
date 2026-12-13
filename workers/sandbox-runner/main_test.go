@@ -4,6 +4,7 @@ import (
   "encoding/json"
   "archive/tar"
   "compress/gzip"
+  "context"
   "os"
   "net/http/httptest"
   "net/http"
@@ -107,4 +108,11 @@ func TestExecutionStatusRouteIsRegisteredOnServeMux(t *testing.T) {
   req.Header.Set("Authorization","Bearer "+s.token)
   res:=httptest.NewRecorder();mux.ServeHTTP(res,req)
   if res.Code!=200 { t.Fatalf("status route was not served: %d %s",res.Code,res.Body.String()) }
+}
+
+func TestIsolatedRunCommandForcesNetworkNone(t *testing.T) {
+  cmd:=newIsolatedRunCommand(context.Background(),"/usr/bin/runsc","/var/lib/agenthub-runner/job-1","44444444-4444-4444-8444-444444444444")
+  want:=[]string{"--network=none","run","--bundle","/var/lib/agenthub-runner/job-1","44444444-4444-4444-8444-444444444444"}
+  if len(cmd.Args)!=len(want)+1 { t.Fatalf("unexpected command args: %#v",cmd.Args) }
+  for i,v:=range want { if cmd.Args[i+1]!=v { t.Fatalf("arg %d = %q, want %q",i,cmd.Args[i+1],v) } }
 }
