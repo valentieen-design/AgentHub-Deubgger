@@ -170,6 +170,24 @@ export function ProjectOperations({ project, onClose }: { project: Project; onCl
     } finally { setWorking(false); }
   }
 
+  async function refreshPatchStatus(runId: string) {
+    setWorking(true); setError(null);
+    try {
+      const token = await identity.accessToken();
+      if (!token) throw new Error('Your session has expired. Sign in again.');
+      const status = await request<{ patch: { branch_name: string; resulting_commit_sha: string | null; state: string } }>(
+        `/v1/projects/${project.id}/runs/${runId}/repository-patches`, token
+      );
+      setPatchResult({
+        branchName: status.patch.branch_name,
+        commitSha: status.patch.resulting_commit_sha || '',
+        state: status.patch.state
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Patch status could not be refreshed.');
+    } finally { setWorking(false); }
+  }
+
   async function executeApprovedPatch(runId: string) {
     setWorking(true); setError(null); setPatchMessage(null);
     try {
@@ -242,9 +260,9 @@ export function ProjectOperations({ project, onClose }: { project: Project; onCl
         <label>File path<input required maxLength={240} value={patchPath} onChange={event => setPatchPath(event.target.value)} placeholder="src/fix.ts" /></label>
         <label>Complete replacement file content<textarea required rows={6} value={patchContent} onChange={event => setPatchContent(event.target.value)} placeholder="Enter the complete replacement file content" /></label>
         <div className="form-actions"><button type="button" className="button-secondary" onClick={() => setPatchingRun(null)}>Cancel</button><button className="button-primary" disabled={working || !patchRepository || !patchContent.trim()}>{working ? 'Requesting…' : 'Preview & request approval'}</button></div>
-        {patchPreview && <div className="run-inspection"><small>Patch digest: {patchPreview.patchDigest}</small><small>Approval resource: {patchPreview.resourceId}</small><small>Base commit: {patchPreview.baseCommitSha}</small><label>Approval ID<input value={patchApprovalId} onChange={event => setPatchApprovalId(event.target.value)} /></label><button type="button" className="button-primary" disabled={working || !patchApprovalId} onClick={() => void executeApprovedPatch(run.id)}>{working ? 'Checking…' : 'Check approval & create proposal branch'}</button></div>}
+        {patchPreview && <div className="run-inspection"><small>Patch digest: {patchPreview.patchDigest}</small><small>Approval resource: {patchPreview.resourceId}</small><small>Base commit: {patchPreview.baseCommitSha}</small><label>Approval ID<input value={patchApprovalId} onChange={event => setPatchApprovalId(event.target.value)} /></label><button type="button" className="button-primary" disabled={working || !patchApprovalId || Boolean(patchResult)} onClick={() => void executeApprovedPatch(run.id)}>{working ? 'Checking…' : patchResult ? 'Proposal queued' : 'Check approval & create proposal branch'}</button></div>}
         {patchMessage && <small className="form-hint">{patchMessage}</small>}
-        {patchResult && <div className="run-inspection"><b>Patch status: {patchResult.state}</b><small>Branch: {patchResult.branchName}</small>{patchResult.commitSha && <small>Commit: {patchResult.commitSha}</small>}</div>}
+        {patchResult && <div className="run-inspection"><b>Patch status: {patchResult.state}</b><small>Branch: {patchResult.branchName}</small>{patchResult.commitSha && <small>Commit: {patchResult.commitSha}</small>}<button type="button" className="text-action" disabled={working} onClick={() => void refreshPatchStatus(run.id)}>Refresh patch status ↻</button></div>}
       </form>}
       {selectedRun === run.id && <div className="run-inspection"><b>Lifecycle events</b>{events.length ? events.map((item) => <small key={item.id}>{item.event_type} · {new Date(item.occurred_at).toLocaleString()}</small>) : <small>No lifecycle events recorded.</small>}<b>Evidence objects</b>{evidence.length ? evidence.map((item) => <small key={item.id}>{item.kind} · SHA-256 {item.sha256.slice(0, 16)}…</small>) : <small>No evidence objects recorded.</small>}</div>}</div>)}</div>}
   </section>;
