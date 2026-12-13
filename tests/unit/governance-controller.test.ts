@@ -79,3 +79,20 @@ test('evidence vault bounds result size', async () => {
   await assert.rejects(controller.evidence(request, '101'), (error: unknown) => error instanceof BadRequestException);
   assert.equal(queries.length, 0);
 });
+
+test('sandbox reconciliation endpoint is restricted to audit roles and tenant scoped', async () => {
+  const { controller, queries } = createController('auditor');
+  const result = await controller.reconciliation(request) as { unresolved: unknown[]; counts: unknown[] };
+  assert.equal(result.unresolved.length, 1);
+  assert.equal(result.counts.length, 1);
+  assert.equal(queries.length, 2);
+  for (const query of queries) assert.deepEqual(query.values, [tenantId]);
+  assert.match(queries[0]?.sql ?? '', /d\.tenant_id = \$1/);
+  assert.match(queries[0]?.sql ?? '', /state IN \('dispatching','unknown'\)/);
+});
+
+test('sandbox reconciliation endpoint rejects viewers', async () => {
+  const { controller, queries } = createController('viewer');
+  await assert.rejects(controller.reconciliation(request), (error: unknown) => error instanceof ForbiddenException);
+  assert.equal(queries.length, 0);
+});
