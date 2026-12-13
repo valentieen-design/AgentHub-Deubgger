@@ -60,7 +60,7 @@ The only worker-side dispatch entrypoint is `executeApprovedSandbox` in `service
 4. dispatches only after successful consumption;
 5. verifies the signed attestation before returning it.
 
-Approval consumption happens before the remote network call. Migration `0010_approval_execution_idempotency.sql` permits a retry only when the tenant, approval, action, resource, execution UUID and canonical digest exactly match the already-consumed grant. This allows the worker to retry with the same immutable execution ID while the runner deduplicates by `Idempotency-Key`; changed inputs or a new execution ID are denied. The runner must retain idempotency results long enough to cover the queue retry/recovery window. A durable transactional outbox and explicit reconciliation process are still required before production-grade recovery.
+Approval consumption happens before the remote network call. Migration `0010_approval_execution_idempotency.sql` permits a retry only when the tenant, approval, action, resource, execution UUID and canonical digest exactly match the already-consumed grant. This allows the worker to retry with the same immutable execution ID while the runner deduplicates by `Idempotency-Key`; changed inputs or a new execution ID are denied. The runner must retain idempotency results long enough to cover the queue retry/recovery window. The runner exposes `GET /v1/executions/:executionId?tenantId=...` for tenant-scoped status. The worker queries this endpoint before retrying a consumed approval and accepts an already-completed signed receipt without redispatch. A durable transactional outbox and scheduled background reconciliation loop are still required before production-grade recovery.
 
 ## Configuration and acceptance
 
