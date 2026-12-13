@@ -50,6 +50,24 @@ pnpm --filter @agenthub/worker dev
 - Lifecycle events are tenant-scoped in `diagnostic_run_events`; the API exposes them only after checking project/run membership.
 - Small diagnostic and specialist-analysis evidence payloads are stored in PostgreSQL and are retrievable through tenant/project/run/evidence-scoped API reads. Large evidence requires an object-store adapter before production use.
 
+## Approved remote sandbox execution
+
+The API exposes `POST /projects/:projectId/runs/:runId/sandbox-execution`. It requires an authenticated owner/admin/engineer, a successful diagnostic run, and an unexpired approved `sandbox_execute` approval whose resource is exactly `run:<runId>`. It enqueues one `sandbox_execute` item per run. Migration 0009 extends the durable queue and constrains the required payload fields.
+
+The worker re-reads the run's pinned source revision, validates the job payload, then calls `executeApprovedSandbox`. That function calculates a canonical execution digest, consumes the matching approval through the database function, and only then calls the configured HTTPS runner. The response must contain a constant-time-verified HMAC attestation bound to the approval, resource, tenant, execution UUID/digest, source revision/bundle digest, runtime image digest and operation. Isolation assertions, timestamps, exit code and output hashes are checked. The verified attestation and its signature are stored as tenant/run-scoped evidence and lifecycle events.
+
+Migration 0010 permits idempotent replay only for the exact same consumed execution identity and digest. The queue retries retain the same execution UUID; the remote runner must deduplicate by that UUID and reject a different request digest. This supports recovery after a lost response, but the runner must retain idempotency records across the worker retry window.
+
+Required worker secrets/configuration:
+- `AGENTHUB_SANDBOX_URL` — HTTPS runner base URL.
+- `AGENTHUB_SANDBOX_TOKEN` — runner bearer token (minimum 16 characters).
+- `AGENTHUB_SANDBOX_ATTESTATION_KEY` — shared HMAC key (minimum 32 bytes).
+- `AGENTHUB_SANDBOX_IMAGE_DIGEST` — approved immutable OCI digest.
+- `AGENTHUB_SANDBOX_ARTIFACT_HOSTS` — exact comma-separated HTTPS artifact host allowlist.
+- Optional limits: `AGENTHUB_SANDBOX_CPU_MILLIS`, `AGENTHUB_SANDBOX_MEMORY_MIB`, `AGENTHUB_SANDBOX_PIDS`, `AGENTHUB_SANDBOX_TIMEOUT_SECONDS`, `AGENTHUB_SANDBOX_DISK_MIB`.
+
+The repository contains the worker client, queue integration and runner contract, but no production sandbox daemon or configured runner. Do not enable execution until an independently hosted microVM/equivalent runner satisfies the contract in `workers/sandbox-runner/README.md` and passes adversarial isolation, egress, quota, cleanup, idempotency and cross-tenant tests. The worker does not run repository code locally and has no unsafe fallback.
+
 ## Current limits
 
-This is a single-process worker implementation. Model-backed analysis is sequential, bounded to six specialist tasks and 110 seconds per supervisor run; it has no tool invocation or mutation capability. It does not yet provide horizontal pool management, sandbox isolation, container attestation, CPU/memory/process limits, heartbeat renewal for long-running jobs, repository checkout, external object storage, signed event envelopes, or a streaming gateway. Do not run untrusted repository scripts in this worker.
+This remains a single-process worker implementation. Model-backed analysis is sequential, bounded to six specialist tasks and 110 seconds per supervisor run; it has no tool invocation or mutation capability. The remote sandbox client is implemented, but real execution is unavailable until a separately hosted runner is deployed, independently assessed and configured. The system still lacks a durable transactional outbox/reconciliation workflow, external object storage, public-key attestation, signed event envelopes, database changefeed streaming, horizontal worker pool management, and live end-to-end/load/penetration/disaster-recovery acceptance. Do not run untrusted repository scripts in the worker process.
