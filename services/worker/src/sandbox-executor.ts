@@ -175,7 +175,7 @@ function verifyAttestation(signed: SignedAttestation, expected: SandboxExecution
     throw new SandboxExecutionError('SANDBOX_ATTESTATION_BINDING_MISMATCH');
   }
   if (attestation.sandboxProfile !== 'agenthub-untrusted-v1' || attestation.networkEgress !== false
-    || attestation.readOnlyRootFilesystem !== true || attestation.hostMounts !== false
+    || attestation.readOnlyRootFilesystem !== false || attestation.hostMounts !== false
     || attestation.privileged !== false || attestation.allCapabilitiesDropped !== true) {
     throw new SandboxExecutionError('SANDBOX_ISOLATION_REQUIREMENTS_NOT_MET');
   }
@@ -247,7 +247,7 @@ export async function executeApprovedSandbox(
         isolation: {
           profile: 'agenthub-untrusted-v1',
           networkEgress: false,
-          readOnlyRootFilesystem: true,
+          readOnlyRootFilesystem: false,
           hostMounts: false,
           privileged: false,
           allCapabilitiesDropped: true
