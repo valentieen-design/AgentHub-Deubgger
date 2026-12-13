@@ -2,11 +2,11 @@
 
 ## Status
 
-This directory defines the contract for an independently hosted runner. The repository now contains the authenticated API enqueue path, durable queue item, worker-side remote client, approval-consumption primitive and attestation verifier. It does **not** contain a production sandbox daemon or a configured runner endpoint. Dispatch is fail-closed when configuration is absent. Do not replace this boundary with `child_process`, shell execution, Docker socket access from the worker, or an in-process fallback.
+This directory contains the authenticated runner contract and a Go gVisor daemon implementation. The daemon is not deployed to a dedicated host and no production runner endpoint is configured. Dispatch is fail-closed when configuration is absent. Do not replace this boundary with `child_process`, shell execution, Docker socket access from the worker, or an in-process fallback.
 
 ## API
 
-The worker sends `POST /v1/executions` over HTTPS with:
+The worker sends `GET /v1/executions/:executionId?tenantId=:tenantId` over HTTPS to reconcile an existing execution, then sends `POST /v1/executions` for a new immutable execution with:
 - bearer authentication held only by the worker secret provider;
 - `Idempotency-Key` equal to the immutable execution UUID;
 - tenant, approval, resource, execution and worker identities;
@@ -28,7 +28,7 @@ The runner must enforce all of the following before it reports success:
 - dedicated disposable microVM or an equivalently hardened isolation boundary; do not treat a plain shared-host process as an acceptable sandbox;
 - immutable, digest-pinned runtime image copied into a per-job tmpfs root filesystem; image paths are sealed read-only and only the guest-owned workspace is writable;
 - no host mounts, host PID/IPC/network namespaces, host devices, Docker/container runtime socket or host credentials;
-- unprivileged UID/GID, no-new-privileges, all Linux capabilities dropped, seccomp and mandatory-access-control profile;
+- unprivileged UID/GID, no-new-privileges, all guest Linux capabilities dropped and a seccomp allow-list; the dedicated host must additionally enforce an AppArmor or SELinux policy for the runner service;
 - no network egress from the execution namespace;
 - CPU, memory, process-count, disk, file-size, output-size and wall-clock quotas;
 - bounded stdout/stderr capture with secret redaction and no environment inheritance;
