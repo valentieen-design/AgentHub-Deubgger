@@ -21,6 +21,10 @@
 - Bounded TypeScript/JavaScript and root package.json retrieval (up to 100 files, 512 KiB per file, 5 MiB total); no repository code or package scripts are executed.
 - D1 repository inventory evidence, D2 syntax-parser findings and D3 package dependency-count/lifecycle-script inspection, with explicit coverage limitations and SHA-256 evidence digests. D3 does not perform CVE, licence or package provenance checks. GitHub credentials remain worker-only.
 - Tenant-scoped diagnostic run event timeline API: `GET /v1/projects/:projectId/runs/:runId/events`.
+- Tenant-scoped operations APIs for project/run/queue aggregates and recent run feed; bounded result sizes and tenant predicates are enforced.
+- Tenant-scoped governance audit read API with role gating (`owner`, `admin`, `auditor`) and bounded result sizes.
+- Console Operations panel for live tenant metrics, recent diagnostic runs and durable queue counts.
+- Console Governance panel for read-only tenant audit event review. It does not claim immutable storage or provide approval workflows.
 - Repair acceptance gate requiring reproduction, tests, security checks, independent verifier, patch hash and pinned source revision.
 - Tenant/autonomy policy evaluator with deny-by-default boundaries.
 - APEX modality registry and test-definition contracts; modality runners are not implemented.
@@ -36,7 +40,7 @@
 - Real language/runtime debugger adapters and sandbox provisioning.
 - APEX modality execution engines and MAML integration. The exact MAML source specification is still required before its internals can be implemented accurately.
 - External object storage for large evidence, signed worker events, streaming/event transport and approvals UI. Current diagnostic evidence is stored as small PostgreSQL-backed event payloads with SHA-256 digests.
-- Complete operational console, settings, organization management and agent-specific chat experiences.
+- Complete operational console, settings, organization management and agent-specific chat experiences. The Operations and Governance read views are now API-backed; approvals, policy administration, global evidence vault and tenant settings remain outstanding.
 - Production infrastructure, deployment, secrets integration, load/soak testing, disaster recovery and security review.
 
 Do not expose planned capabilities as available product features until implementation and acceptance tests pass. A green CI run validates only the code paths covered by the current workflow; it does not establish production readiness.
