@@ -36,6 +36,31 @@ CREATE INDEX repository_patch_execution_state_idx
   ON repository_patch_executions(state,updated_at)
   WHERE state IN ('prepared','applying');
 
+CREATE FUNCTION public.prevent_repository_patch_intent_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  IF NEW.execution_id <> OLD.execution_id
+    OR NEW.tenant_id <> OLD.tenant_id
+    OR NEW.run_id <> OLD.run_id
+    OR NEW.work_item_id <> OLD.work_item_id
+    OR NEW.repository_connection_id <> OLD.repository_connection_id
+    OR NEW.approval_id <> OLD.approval_id
+    OR NEW.resource_id <> OLD.resource_id
+    OR NEW.repository_id <> OLD.repository_id
+    OR NEW.installation_id <> OLD.installation_id
+    OR NEW.base_commit_sha <> OLD.base_commit_sha
+    OR NEW.branch_name <> OLD.branch_name
+    OR NEW.patch_digest <> OLD.patch_digest
+    OR NEW.immutable_intent <> OLD.immutable_intent THEN
+    RAISE EXCEPTION 'REPOSITORY_PATCH_INTENT_IMMUTABLE';
+  END IF;
+  RETURN NEW;
+END;
+$;
+CREATE TRIGGER repository_patch_intent_immutable
+  BEFORE UPDATE ON repository_patch_executions
+  FOR EACH ROW EXECUTE FUNCTION public.prevent_repository_patch_intent_mutation();
+
 ALTER TABLE repository_patch_executions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE repository_patch_executions FORCE ROW LEVEL SECURITY;
 CREATE POLICY repository_patch_execution_tenant_isolation
