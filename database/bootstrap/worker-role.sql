@@ -22,5 +22,10 @@ GRANT INSERT ON TABLE diagnostic_run_events TO agenthub_worker;
 GRANT SELECT (id) ON TABLE diagnostic_run_events TO agenthub_worker;
 GRANT INSERT ON TABLE evidence_objects TO agenthub_worker;
 
+-- The worker may consume an approved execution grant only through this narrowly scoped function.
+-- It receives no direct SELECT/UPDATE privileges on governance_approvals.
+GRANT EXECUTE ON FUNCTION public.consume_governance_approval(uuid, uuid, text, text, uuid, text, text)
+  TO agenthub_worker;
+
 -- Explicitly do not grant access to users, memberships, audit_events,
 -- governance_approvals, or repository secrets outside the existing linkage.
