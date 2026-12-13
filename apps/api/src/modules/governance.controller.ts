@@ -51,7 +51,7 @@ export class GovernanceController {
   async reconciliation(@Req() request: AuthenticatedRequest) {
     const principal = this.principal(request);
     return this.database.withTenant(principal, async (client, membership) => {
-      if (!['owner', 'admin', 'auditor'].includes(membership.role)) {
+      if (!['owner', 'admin', 'auditor', 'engineer', 'viewer'].includes(membership.role)) {
         throw new ForbiddenException('RECONCILIATION_READ_FORBIDDEN');
       }
       const result = await client.query(
