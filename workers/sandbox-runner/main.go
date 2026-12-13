@@ -117,14 +117,15 @@ func extractTarGz(src,dest string,max int64) error {
 }
 func copyTree(src,dst string) error {
 	return filepath.Walk(src,func(p string,info os.FileInfo,e error)error{ if e!=nil{return e}; rel,e:=filepath.Rel(src,p); if e!=nil{return e}; if rel=="."{return os.MkdirAll(dst,0700)}
-		if info.Mode()&os.ModeSymlink!=0 || !info.Mode().IsDir()&&!info.Mode().IsRegular(){return errors.New("ROOTFS_SPECIAL_FILE_REJECTED")}
-		to:=filepath.Join(dst,rel); if info.IsDir(){return os.MkdirAll(to,0700)}
+		to:=filepath.Join(dst,rel); if info.Mode()&os.ModeSymlink!=0 { link,e:=os.Readlink(p); if e!=nil{return e}; if filepath.IsAbs(link){return errors.New("ROOTFS_ABSOLUTE_SYMLINK_REJECTED")}; resolved:=filepath.Clean(filepath.Join(filepath.Dir(rel),link)); if resolved==".."||strings.HasPrefix(resolved,".."+string(os.PathSeparator)){return errors.New("ROOTFS_SYMLINK_ESCAPE_REJECTED")}; return os.Symlink(link,to) }; if !info.Mode().IsDir()&&!info.Mode().IsRegular(){return errors.New("ROOTFS_SPECIAL_FILE_REJECTED")}; if info.IsDir(){return os.MkdirAll(to,0700)}
 		in,e:=os.Open(p); if e!=nil{return e}; defer in.Close(); out,e:=os.OpenFile(to,os.O_CREATE|os.O_EXCL|os.O_WRONLY,info.Mode().Perm()&0555|0400); if e!=nil{return e}; _,e=io.Copy(out,in); ce:=out.Close(); if e!=nil{return e}; return ce
 	})
 }
 func sealRootfs(root string) error {
   return filepath.Walk(root,func(p string,info os.FileInfo,e error)error{if e!=nil{return e}; if info.IsDir(){return os.Chmod(p,0555)}; if info.Mode().IsRegular(){return os.Chmod(p,info.Mode().Perm()&0555|0400)}; return nil})
 }
+type cappedBuffer struct { b strings.Builder; max int }
+func (c *cappedBuffer) Write(p []byte)(int,error){ n:=len(p); room:=c.max-c.b.Len(); if room>0 { if room>n {room=n}; _,_=c.b.Write(p[:room]) }; return n,nil }
 func (s *Server) validate(r Request) error {
 	if !uuidRE.MatchString(r.TenantID)||!uuidRE.MatchString(r.ApprovalID)||!uuidRE.MatchString(r.ExecutionID)||r.WorkerID==""||len(r.WorkerID)>128{return errors.New("IDENTITY_INVALID")}
 	if !revRE.MatchString(r.SourceRevision)||!shaRE.MatchString(r.SourceBundleSHA256)||r.ImageDigest!=s.image||!shaRE.MatchString(strings.TrimPrefix(r.ImageDigest,"sha256:")){return errors.New("PINNED_INPUT_INVALID")}
@@ -139,9 +140,9 @@ func (s *Server) persist(id string, rec Record) error {
 }
 func (s *Server) run(ctx context.Context,r Request)(Response,error) {
 	job,err:=os.MkdirTemp(s.state,"job-"); if err!=nil{return Response{},err}; defer os.RemoveAll(job)
-	root:=filepath.Join(job,"rootfs"); if err=os.Mkdir(root,0700); err!=nil{return Response{},err}; if err=syscall.Mount("tmpfs",root,"tmpfs",syscall.MS_NODEV|syscall.MS_NOSUID,fmt.Sprintf("size=%dm,mode=0700",r.Limits.DiskMiB)); err!=nil{return Response{},errors.New("PRIVATE_JOB_TMPFS_REQUIRED")}; defer syscall.Unmount(root,syscall.MNT_DETACH); if err=copyTree(s.rootfs,root); err!=nil{return Response{},err}
+	root:=filepath.Join(job,"rootfs"); if err=os.Mkdir(root,0700); err!=nil{return Response{},err}; if err=syscall.Mount("tmpfs",root,"tmpfs",syscall.MS_NODEV|syscall.MS_NOSUID,fmt.Sprintf("size=%dm,mode=0700",r.Limits.DiskMiB)); err!=nil{return Response{},errors.New("PRIVATE_JOB_TMPFS_REQUIRED")}; defer syscall.Unmount(root,syscall.MNT_DETACH); if err=copyTree(s.rootfs,root); err!=nil{return Response{},err}; if err=sealRootfs(root); err!=nil{return Response{},err}
 	bundle:=filepath.Join(job,"source.tgz"); if err=s.download(ctx,r.SourceBundleURL,r.SourceBundleSHA256,bundle); err!=nil{return Response{},err}
-	workspace:=filepath.Join(root,"workspace"); if err=os.MkdirAll(workspace,0700); err!=nil{return Response{},err}; if err=extractTarGz(bundle,workspace,int64(r.Limits.DiskMiB)*1024*1024); err!=nil{return Response{},err}
+	workspace:=filepath.Join(root,"workspace"); if err=os.MkdirAll(workspace,0700); err!=nil{return Response{},err}; if err=extractTarGz(bundle,workspace,int64(r.Limits.DiskMiB)*1024*1024); err!=nil{return Response{},err}; if err=filepath.Walk(workspace,func(p string,info os.FileInfo,e error)error{if e!=nil{return e}; mode:=os.FileMode(info.Mode().Perm()&0777);if info.IsDir(){mode=0700};if e=os.Chmod(p,mode);e!=nil{return e};return os.Chown(p,65532,65532)});err!=nil{return Response{},err}
 	entry:=map[string]string{"test":"/opt/agenthub/entrypoints/test","build":"/opt/agenthub/entrypoints/build","lint":"/opt/agenthub/entrypoints/lint"}[r.Operation]
 	if st,e:=os.Stat(filepath.Join(root,strings.TrimPrefix(entry,"/"))); e!=nil||!st.Mode().IsRegular()||st.Mode()&0111==0{return Response{},errors.New("TRUSTED_ENTRYPOINT_MISSING")}
 	if e:=os.WriteFile(filepath.Join(root,".agenthub-image-digest"),[]byte(s.image),0400); e!=nil{return Response{},e}
@@ -157,8 +158,8 @@ func (s *Server) run(ctx context.Context,r Request)(Response,error) {
 	start:=time.Now().UTC(); timeout,cancel:=context.WithTimeout(ctx,time.Duration(r.Limits.TimeoutSeconds)*time.Second); defer cancel()
 	cmd:=exec.CommandContext(timeout,s.runsc,"run","--bundle",job,r.ExecutionID)
 	cmd.SysProcAttr=&syscall.SysProcAttr{Setpgid:true}
-	var stdout,stderr strings.Builder
-	cmd.Stdout=io.LimitWriter(&stdout,256*1024); cmd.Stderr=io.LimitWriter(&stderr,256*1024)
+	stdout,stderr:=&cappedBuffer{max:256*1024},&cappedBuffer{max:256*1024}
+	cmd.Stdout=stdout; cmd.Stderr=stderr
 	err=cmd.Run(); if timeout.Err()!=nil { _=syscall.Kill(-cmd.Process.Pid,syscall.SIGKILL); return Response{},errors.New("EXECUTION_TIMEOUT") }
 	exit:=0; if err!=nil { var ee *exec.ExitError; if errors.As(err,&ee){exit=ee.ExitCode()}else{return Response{},errors.New("RUNSC_EXECUTION_FAILED")} }
 	outHash:=sha256.Sum256([]byte(stdout.b.String())); errHash:=sha256.Sum256([]byte(stderr.b.String()))
