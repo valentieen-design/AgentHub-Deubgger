@@ -11,10 +11,11 @@
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "pnpm -r --if-present lint",
-    "test": "pnpm -r --if-present test"
+    "test": "tsx --test tests/**/*.test.ts"
   },
   "devDependencies": {
     "typescript": "^5.7.2",
-    "prettier": "^3.4.2"
+    "prettier": "^3.4.2",
+    "tsx": "^4.19.2"
   }
 }

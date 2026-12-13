@@ -1,0 +1,10 @@
+{
+  "name": "@agenthub/quality-engine",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./modalities": "./src/modalities.ts",
+    "./test-contract": "./src/test-contract.ts"
+  }
+}
