@@ -48,6 +48,7 @@ export interface GitHubRepositorySnapshot {
   defaultBranch: string;
   fileCount: number;
   files: Array<{ path: string; size: number; sha: string }>;
+  sourceFiles: Array<{ path: string; sha: string; content: string }>;
   limitations: string[];
 }
 
@@ -86,6 +87,24 @@ export async function inspectGitHubRepository(input: {
     .filter((entry) => entry.type === 'blob' && entry.mode !== '120000')
     .map((entry) => ({ path: entry.path, size: entry.size ?? 0, sha: entry.sha }))
     .slice(0, 20_000);
+  const sourceCandidates = files.filter((file) =>
+    /\\.(ts|tsx|js|jsx)$/i.test(file.path) && file.size > 0 && file.size <= 512 * 1024
+  ).slice(0, 100);
+  const sourceFiles: GitHubRepositorySnapshot['sourceFiles'] = [];
+  let downloadedBytes = 0;
+  for (const file of sourceCandidates) {
+    if (downloadedBytes >= 5 * 1024 * 1024) break;
+    const blob = await github<{ content: string; encoding: string }>(
+      `/repos/${owner}/${name}/git/blobs/${file.sha}`,
+      token
+    );
+    if (blob.encoding !== 'base64') continue;
+    const content = Buffer.from(blob.content.replace(/\\s/g, ''), 'base64').toString('utf8');
+    const bytes = Buffer.byteLength(content, 'utf8');
+    if (downloadedBytes + bytes > 5 * 1024 * 1024) break;
+    sourceFiles.push({ path: file.path, sha: file.sha, content });
+    downloadedBytes += bytes;
+  }
   return {
     repositoryId: String(repo.id),
     fullName: repo.full_name,
@@ -94,11 +113,13 @@ export async function inspectGitHubRepository(input: {
     defaultBranch: repo.default_branch,
     fileCount: files.length,
     files,
+    sourceFiles,
     limitations: [
       ...(tree.truncated ? ['GitHub reported a truncated recursive tree; inventory may be incomplete.'] : []),
       'Repository tree and metadata were retrieved from the pinned commit.',
-      'File contents have not yet been downloaded or analysed.',
-      'No repository code was executed.'
+      `Downloaded source text for ${sourceFiles.length} supported TypeScript/JavaScript files within strict size limits.`,
+      'No repository code or package lifecycle scripts were executed.',
+      'Other languages, oversized files, generated code and omitted files are not analysed.'
     ]
   };
 }
