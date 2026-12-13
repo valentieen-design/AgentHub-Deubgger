@@ -53,6 +53,10 @@ interface SignedAttestation {
   signature: string;
 }
 
+export interface VerifiedSandboxAttestation extends SandboxAttestation {
+  signature: string;
+}
+
 export interface SandboxExecutorConfig {
   endpoint: string;
   bearerToken: string;
@@ -127,7 +131,7 @@ function validateRequest(input: SandboxExecutionRequest, config: SandboxExecutor
   if (!validLimits(config.limits)) throw new SandboxExecutionError('SANDBOX_RESOURCE_LIMITS_INVALID');
 }
 
-function verifyAttestation(signed: SignedAttestation, expected: SandboxExecutionRequest, executionDigest: string, key: string): SandboxAttestation {
+function verifyAttestation(signed: SignedAttestation, expected: SandboxExecutionRequest, executionDigest: string, key: string): VerifiedSandboxAttestation {
   const attestation = signed?.attestation;
   if (!attestation || typeof signed.signature !== 'string' || !/^[a-f0-9]{64}$/i.test(signed.signature)) {
     throw new SandboxExecutionError('SANDBOX_ATTESTATION_MISSING');
@@ -157,7 +161,7 @@ function verifyAttestation(signed: SignedAttestation, expected: SandboxExecution
     || !SHA256.test(attestation.stdoutSha256) || !SHA256.test(attestation.stderrSha256)) {
     throw new SandboxExecutionError('SANDBOX_ATTESTATION_FIELDS_INVALID');
   }
-  return attestation;
+  return { ...attestation, signature: signed.signature };
 }
 
 export function digestSandboxRequest(input: SandboxExecutionRequest, imageDigest: string, limits: SandboxLimits): string {
@@ -184,7 +188,7 @@ export async function executeApprovedSandbox(
   input: SandboxExecutionRequest,
   config: SandboxExecutorConfig,
   dependencies: SandboxExecutorDependencies
-): Promise<SandboxAttestation> {
+): Promise<VerifiedSandboxAttestation> {
   validateRequest(input, config);
   const executionDigest = digestSandboxRequest(input, config.imageDigest, config.limits);
   const consumed = await consumeApprovalGrant(dependencies.database, {
