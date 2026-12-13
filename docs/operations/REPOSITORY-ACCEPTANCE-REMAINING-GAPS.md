@@ -7,13 +7,13 @@ This document supersedes older milestone wording where it conflicts with the cur
 
 ## Verified repository baseline
 
-The latest recorded validation for commit `5289c1aefee896a212bd98ad624d0edc5ef89b60` is GitHub Actions CI run [#564](https://github.com/valentieen-design/AgentHub-Deubgger/actions/runs/49133395523). The run completed successfully. Its job completed typecheck, unit tests, all PostgreSQL migrations against ephemeral PostgreSQL 16, approval/RLS integration checks, and production build.
+The latest completed validation for commit `f6292bbb4133d6c13704c0f256b87fdf19c16af9` is GitHub Actions CI run [#593](https://github.com/valentieen-design/AgentHub-Deubgger/actions/runs/49139011447). The run completed successfully. Its job completed typecheck, unit tests, all PostgreSQL migrations against ephemeral PostgreSQL 16, approval/RLS integration checks, and production build.
 
 The repository currently contains:
 - Tenant-scoped API and console vertical slices for projects, repository connections, diagnostic runs, events, evidence metadata, governance approvals, operations and agent catalog.
 - PostgreSQL-backed durable work queue, lease/heartbeat/retry/dead-letter handling, and a dedicated worker process.
 - GitHub App source retrieval pinned to immutable commit revisions. Retrieved repository content is analysed as data; repository scripts are not run by the worker.
-- D1–D8 diagnostic adapters. D9–D12 are registry/contract entries only until their authoritative definitions and implementations are added and tested.
+- D1, D2, D10, D11 and D12 have experimental static adapters; D3–D9 remain unsupported. JSX accessibility is a separate cross-cutting heuristic, not D8 binary/ABI coverage. The canonical mapping follows the original AgentHub blueprint and ADR-0003.
 - Evidence payload digest verification, authenticated polling-backed SSE, and bounded evidence-only model specialist analysis.
 - Approval request/decision lifecycle and atomic approval consumption. Migration 0010 permits exact-intent replay only.
 - An approved sandbox API/queue/worker dispatch path, HTTPS remote client, bounded response reader, HMAC attestation verifier and runner contract.
@@ -80,7 +80,9 @@ Before adding mutation:
 
 ### 4. Capability completeness
 
-D1–D8 have initial worker adapters. D9–D12 must not be invented from their names. Retrieve the authoritative capability definitions, document inputs/outputs/evidence and threat boundaries, then implement one adapter at a time with fixtures, bounded retrieval, deterministic tests and coverage limitations.
+The original AgentHub blueprint and TypeScript contract are now the canonical 12D mapping. The repository architecture note and evidence labels have been aligned. Experimental source adapters currently cover D1 repository inventory, D2 TypeScript/JavaScript syntax, D10 static cryptographic API patterns, D11 static temporal patterns and D12 static infrastructure/security checks. Accessibility remains a separate cross-cutting quality heuristic.
+
+D3 semantics/types, D4 control/data flow, D5 runtime, D6 concurrency/distribution, D7 memory/resources, D8 binary/ABI and D9 hardware/firmware remain unsupported. D10 and D11 static heuristics are not known-answer cryptographic testing, constant-time analysis, clock telemetry or distributed temporal verification. D12 is not a live cloud/IAM/network audit. Each registry entry must state experimental/unsupported status and limitations; names alone are not implementation.
 
 APEX modality runners remain unimplemented. MAML internals remain blocked on the authoritative MAML source specification. Do not claim either is integrated.
 
