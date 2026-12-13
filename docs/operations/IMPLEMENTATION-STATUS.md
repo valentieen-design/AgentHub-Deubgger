@@ -2,17 +2,30 @@
 
 ## Implemented in the foundation branch
 - Next.js/React console shell and initial responsive navigation/dashboard.
-- NestJS API bootstrap with health and platform capability endpoints.
+- NestJS API bootstrap with liveness and dependency readiness endpoints.
+- PostgreSQL connection pool, health check and transaction-safe tenant context helper.
+- Migration runner with advisory locking, checksums and transactional migration execution. Migrations have not yet been run against a provisioned database.
+- OIDC JWT verification using remote JWKS, issuer/audience/expiry checks and fail-closed configuration.
+- Tenant-scoped project list/create endpoints with membership and role checks.
+- PostgreSQL row-level security policies for tenant-owned records.
 - Typed run-event and diagnostic contracts.
-- Sixteen specialist role definitions.
-- D1–D12 capability registry contract; all entries explicitly experimental until real adapters and conformance tests exist.
+- Sixteen specialist role definitions; these are role definitions, not executing agents.
+- D1–D12 capability registry contract; all entries remain experimental until real adapters and conformance tests exist.
 - Workflow run state machine.
 - Repair acceptance gate requiring reproduction, tests, security checks, independent verifier, patch hash and pinned source revision.
-- Initial PostgreSQL schema with tenant-scoped records and row-level security policies.
 - Tenant/autonomy policy evaluator with deny-by-default boundaries.
-- CI workflow bootstrap.
+- APEX modality registry and test-definition contracts; modality runners are not implemented.
+- CI workflow for typecheck, tests and build.
 
-## Not implemented yet
-Persistent API repositories and migrations execution; identity/OIDC; SCM OAuth and webhook verification; live event transport; model gateway and actual agent execution; durable Temporal workflows; real language/debugger adapters; sandbox provisioning; APEX modality runners; evidence object storage; approvals UI; integrations; infrastructure deployment; production observability.
+## Not implemented / not production-ready
+- User, tenant and membership provisioning lifecycle; invitation and role administration.
+- GitHub/GitLab OAuth, repository installation, webhook signature verification and repository sync.
+- Durable workflow engine and worker pool.
+- Model gateway, model-provider integrations and actual autonomous agent execution.
+- Real language/runtime debugger adapters and sandbox provisioning.
+- APEX modality execution engines and MAML integration. The exact MAML source specification is still required before its internals can be implemented accurately.
+- Evidence object storage, streaming/event transport and approvals UI.
+- Complete operational console, settings, organization management and agent-specific chat experiences.
+- Production infrastructure, deployment, secrets integration, load/soak testing, disaster recovery and security review.
 
-Do not expose planned capabilities as available product features until implementation and acceptance tests pass.
+Do not expose planned capabilities as available product features until implementation and acceptance tests pass. A green CI run validates only the code paths covered by the current workflow; it does not establish production readiness.
