@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { DiagnosticRunsController } from '../../apps/api/src/projects/diagnostic-runs.controller';
 import type { DatabaseService } from '../../apps/api/src/database/database.service';
 import type { AuthenticatedRequest } from '../../apps/api/src/auth/auth.types';
@@ -50,7 +50,7 @@ test('sandbox execution enqueue binds the run, approved grant, pinned source and
   assert.match(result.execution.id, /^[0-9a-f-]{36}$/i);
   assert.equal(result.execution.status, 'queued');
   assert.deepEqual(calls[0]?.values, [tenantId, projectId, runId]);
-  assert.deepEqual(calls[1]?.values, [tenantId, approvalId, run:' + runId + ':bundle:' + 'b'.repeat(64) + ':operation:test]);
+  assert.deepEqual(calls[1]?.values, [tenantId, approvalId, 'run:' + runId + ':bundle:' + 'b'.repeat(64) + ':operation:test]);
   const queue = calls.find((call) => call.sql.includes('INSERT INTO work_items'));
   assert.ok(queue);
   const payload = JSON.parse(String(queue.values[2]));
