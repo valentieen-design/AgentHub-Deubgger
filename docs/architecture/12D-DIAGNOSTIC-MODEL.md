@@ -34,7 +34,7 @@ The canonical dimension mapping follows the AgentHub Omega TITAN Enterprise Arch
 - **D11:** static wall-clock, timezone and date-parsing patterns (experimental; no live clock telemetry).
 - **D12:** static package-manifest, lockfile, secret-pattern, pipeline/container, infrastructure-as-code and runtime-security checks (experimental).
 - **Cross-cutting accessibility:** a separate JSX accessibility heuristic. It is not D8 binary/ABI coverage.
-- **D4–D9:** no executable adapters are currently registered. D9 requires an isolated hardware/emulator integration and compatible target access.
+- **D5–D9:** no executable adapters are currently registered. D9 requires an isolated hardware/emulator integration and compatible target access.
 - The separate remote sandbox runner is not implemented. Static checks do not execute repository code.
 
 Coverage levels must be assigned per language, version, operating system and architecture. A target is labelled only at the highest level actually tested. A clean static scan is not proof of build, runtime correctness or security.
