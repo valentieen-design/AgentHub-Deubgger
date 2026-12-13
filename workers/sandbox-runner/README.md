@@ -18,7 +18,7 @@ The worker sends `GET /v1/executions/:executionId?tenantId=:tenantId` over HTTPS
 - bounded CPU, memory, PID, disk and wall-clock limits;
 - the required isolation profile.
 
-The runner must reject duplicate execution IDs with a different request digest. Repeated identical requests must return the original execution result and attestation. It must verify the downloaded bundle digest before extraction or execution.
+The runner must reject duplicate execution IDs with a different request digest. Repeated identical requests must return the original execution result and attestation. It must verify the downloaded bundle digest before extraction or execution. The authenticated `GET /v1/executions/:executionId?tenantId=:tenantId` endpoint returns tenant-scoped `running`, `unknown` or `completed` state; the worker checks it before retrying and reuses a completed attestation without redispatch.
 
 The artifact download is performed by a trusted runner control-plane component using a strict host allowlist. The untrusted execution namespace must have no network egress, including DNS. Do not expose artifact credentials to the job container.
 
