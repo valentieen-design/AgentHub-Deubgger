@@ -445,7 +445,7 @@ async function executeRepositoryPatch(item: WorkItem): Promise<void> {
     || !/^[a-f0-9]{64}$/.test(patchDigest)) throw new Error('PATCH_IMMUTABLE_BINDING_INVALID');
   const files = validateRepositoryPatchFiles(payload.files);
   const canonical = JSON.stringify({
-    tenantId: item.tenant_id, approvalId, repositoryConnectionId: connectionId,
+    tenantId: item.tenant_id, repositoryConnectionId: connectionId,
     baseCommitSha, files
   });
   const actualDigest = createHash('sha256').update(canonical).digest('hex');
