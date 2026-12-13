@@ -24,6 +24,24 @@ const IMPLEMENTED: Partial<Record<DiagnosticDimension, {
       'Only bounded source files retrieved from the pinned revision are inspected.'
     ]
   },
+  D10_CRYPTOGRAPHY: {
+    id: 'static-cryptography-pattern-audit',
+    requiredTools: ['bounded-source-retrieval', 'cryptographic-pattern-rules'],
+    evidenceTypes: ['cryptographic_api_pattern', 'algorithm_pattern', 'nonce_iv_pattern'],
+    limitations: [
+      'Static pattern inspection only; no known-answer vectors, fuzzing, entropy analysis, constant-time execution review or certification.',
+      'A clean result does not establish cryptographic correctness.'
+    ]
+  },
+  D11_CLOCK_TEMPORAL: {
+    id: 'static-clock-temporal-pattern-audit',
+    requiredTools: ['bounded-source-retrieval', 'temporal-pattern-rules'],
+    evidenceTypes: ['wall_clock_duration_pattern', 'timezone_ambiguity_pattern'],
+    limitations: [
+      'Static pattern inspection only; no clock drift, NTP/PTP telemetry, distributed trace correlation or deterministic replay.',
+      'A clean result does not establish temporal correctness.'
+    ]
+  },
   D12_INFRASTRUCTURE_SECURITY: {
     id: 'static-infrastructure-security-suite',
     requiredTools: ['bounded-source-retrieval', 'static-pattern-rules'],
