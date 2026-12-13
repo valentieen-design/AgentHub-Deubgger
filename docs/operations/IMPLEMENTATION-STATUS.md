@@ -14,6 +14,9 @@
 - D1–D12 capability registry contract; all entries remain experimental until real adapters and conformance tests exist.
 - Workflow run state machine.
 - PostgreSQL-backed durable work queue with tenant-scoped jobs, atomic `FOR UPDATE SKIP LOCKED` claims, bounded leases, lease renewal, lease-token completion, retry scheduling, cancellation and dead-letter handling. Diagnostic run creation enqueues its work item in the same database transaction.
+- Dedicated worker process with a separate database principal, atomic job claims, lease-token guarded completion, retry/dead-letter handling, graceful shutdown and durable diagnostic run events.
+- First deterministic D1 adapter validates source-revision reference syntax and records a SHA-256 evidence digest. It explicitly reports that repository content has not yet been fetched; it does not claim source-code analysis.
+- Tenant-scoped diagnostic run event timeline API: `GET /v1/projects/:projectId/runs/:runId/events`.
 - Repair acceptance gate requiring reproduction, tests, security checks, independent verifier, patch hash and pinned source revision.
 - Tenant/autonomy policy evaluator with deny-by-default boundaries.
 - APEX modality registry and test-definition contracts; modality runners are not implemented.
@@ -22,11 +25,11 @@
 ## Not implemented / not production-ready
 - User, tenant and membership provisioning lifecycle; invitation and role administration.
 - GitHub/GitLab OAuth, repository installation, webhook signature verification and repository sync.
-- Long-running worker daemon/pool, process isolation, heartbeats, execution adapters and end-to-end run executor. The queue primitives exist, but no worker is consuming jobs yet.
+- Horizontal worker pool orchestration, isolated sandbox execution, worker attestation and process/container-level resource enforcement. The current worker is a single-process D1 metadata adapter, not an untrusted-code sandbox.
 - Model gateway, model-provider integrations and actual autonomous agent execution.
 - Real language/runtime debugger adapters and sandbox provisioning.
 - APEX modality execution engines and MAML integration. The exact MAML source specification is still required before its internals can be implemented accurately.
-- Evidence object storage, streaming/event transport and approvals UI.
+- External object storage for large evidence, signed worker events, streaming/event transport and approvals UI. Current diagnostic evidence is stored as small PostgreSQL-backed event payloads with SHA-256 digests.
 - Complete operational console, settings, organization management and agent-specific chat experiences.
 - Production infrastructure, deployment, secrets integration, load/soak testing, disaster recovery and security review.
 
