@@ -27,7 +27,13 @@ export async function claimWorkItem(
 ): Promise<ClaimedWorkItem | null> {
   const leaseSeconds = Math.max(10, Math.min(input.leaseSeconds ?? 60, 900));
   const result = await client.query<ClaimedWorkItem>(
-    `WITH candidate AS (
+    `WITH exhausted AS (
+       UPDATE work_items SET status = 'dead_letter', lease_owner = NULL,
+         lease_token = NULL, lease_expires_at = NULL,
+         last_error_code = COALESCE(last_error_code, 'LEASE_EXPIRED_MAX_ATTEMPTS'), updated_at = now()
+       WHERE status = 'leased' AND lease_expires_at < now() AND attempts >= max_attempts
+       RETURNING id
+     ), candidate AS (
        SELECT id FROM work_items
        WHERE (status = 'queued' AND available_at <= now())
           OR (status = 'leased' AND lease_expires_at < now() AND attempts < max_attempts)
