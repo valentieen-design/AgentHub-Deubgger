@@ -85,3 +85,9 @@ Do not expose planned capabilities as available product features until implement
 - The worker database role receives EXECUTE on that function only; it does not receive direct SELECT/UPDATE access to `governance_approvals`.
 - Added a typed worker client and unit tests for grant-consumption outcomes. The primitive is not yet connected to a repository-write, patch or sandbox execution path because those mutation executors do not exist. No approved record should be treated as an executable capability until that path is wired and integration-tested.
 - CI run #448 passed at commit `70205f32a8dff305a6406c3e819f948ba7a26a71`, including typecheck, tests and production build.
+
+
+## Final approval migration verification (2026-12-13)
+- Rebuilt and re-read migration 0008 after checking the complete SQL file. It now includes the all-or-none consumption constraint, explicit non-null digest validation, strict action/resource/worker input checks, atomic conditional update, one-time consumption and an audit event.
+- The database migration itself has not been applied to a live database. CI does not execute PostgreSQL migrations; this still requires a disposable/live PostgreSQL migration test before production.
+- CI run #465 passed on commit `bd5f38b1a7b14f4d9aa9be9a727c505ff27c46d4`: typecheck, unit tests and production build succeeded.
