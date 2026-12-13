@@ -109,9 +109,11 @@ function validateRequest(input: SandboxExecutionRequest, config: SandboxExecutor
   }
   let sourceUrl: URL;
   try { sourceUrl = new URL(input.sourceBundleUrl); } catch { throw new SandboxExecutionError('SANDBOX_SOURCE_URL_INVALID'); }
-  if (sourceUrl.protocol !== 'https:' || sourceUrl.username || sourceUrl.password
-    || !config.artifactHosts.length || !config.artifactHosts.includes(sourceUrl.hostname.toLowerCase())) {
+  if (sourceUrl.protocol !== 'https:' || sourceUrl.username || sourceUrl.password) {
     throw new SandboxExecutionError('SANDBOX_SOURCE_URL_MUST_USE_HTTPS');
+  }
+  if (!config.artifactHosts.length || !config.artifactHosts.includes(sourceUrl.hostname.toLowerCase())) {
+    throw new SandboxExecutionError('SANDBOX_SOURCE_URL_NOT_ALLOWLISTED');
   }
   let endpoint: URL;
   try { endpoint = new URL(config.endpoint); } catch { throw new SandboxExecutionError('SANDBOX_ENDPOINT_INVALID'); }
