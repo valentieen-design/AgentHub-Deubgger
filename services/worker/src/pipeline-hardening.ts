@@ -86,7 +86,7 @@ export function inspectPipelineHardening(files: PipelineSource[]) {
     dimensionMappingVersion: 'agenthub-12d-v1',
     dimension: 'D12',
     check: 'pipeline_and_container_security_baseline',
-    outcome: findings.some(item => item.severity === 'error') ? 'failed' : findings.length ? 'warning' : workflows.length + dockerfiles.length ? 'passed' : 'not_applicable',
+    outcome: findings.some(item => item.severity === 'error') ? 'failed' : findings.length ? 'warning' : workflows.length + dockerfiles.length + infrastructureFiles.length ? 'passed' : 'not_applicable',
     workflowsScanned: workflows.length,
     dockerfilesScanned: dockerfiles.length,
     infrastructureFilesScanned: infrastructureFiles.length,
