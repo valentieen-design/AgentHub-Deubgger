@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scanForSecretPatterns } from '../../services/worker/src/secret-scan';
 
-test('D4 detects likely hard-coded secrets without persisting matched values', () => {
+test('D12 detects likely hard-coded secrets without persisting matched values', () => {
   const value = 'sample-secret-value-12345';
   const result = scanForSecretPatterns([{
     path: 'src/config.ts',
     sha: 'a'.repeat(40),
     content: `export const client_secret = "${value}";`
   }]);
-  assert.equal(result.dimension, 'D4');
+  assert.equal(result.dimension, 'D12');
   assert.equal(result.outcome, 'failed');
   assert.equal(result.findingCount, 1);
   assert.equal(result.findings[0]?.path, 'src/config.ts');
@@ -19,7 +19,7 @@ test('D4 detects likely hard-coded secrets without persisting matched values', (
   assert.match(result.sha256, /^[a-f0-9]{64}$/);
 });
 
-test('D4 ignores documented placeholders and reports not applicable on empty input', () => {
+test('D12 ignores documented placeholders and reports not applicable on empty input', () => {
   const placeholder = scanForSecretPatterns([{
     path: 'src/config.ts',
     sha: 'b'.repeat(40),
