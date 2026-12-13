@@ -47,7 +47,7 @@ Required attestation fields:
 - `executionId`, `tenantId`, `sourceRevision`, `sourceBundleSha256`, `imageDigest`, `operation`;
 - `startedAt`, `finishedAt`, `exitCode`, `stdoutSha256`, `stderrSha256`;
 - `sandboxProfile = agenthub-untrusted-v1`;
-- `networkEgress = false`, `readOnlyRootFilesystem = true`, `hostMounts = false`, `privileged = false`, `allCapabilitiesDropped = true`.
+- `networkEgress = false`, `readOnlyRootFilesystem = false`, `hostMounts = false`, `privileged = false`, `allCapabilitiesDropped = true`.
 
 The worker verifies the HMAC in constant time, binds the attestation to the exact approval, resource, execution digest, tenant, source, image and operation, checks the isolation assertions, timestamps, exit code and output digests, and rejects malformed or oversized responses. HMAC provides shared-key integrity/authentication; it is not a public-key signature or non-repudiation.
 
@@ -83,3 +83,12 @@ Before enabling the endpoint, prove from the runner itself: isolation profile en
 A daemon implementation is being added under this directory. The required runtime is gVisor `runsc`; it must be installed and independently verified on a dedicated Linux host. The daemon must never fall back to host execution. The rootfs is provisioned offline, digest-pinned, and contains fixed entrypoints at `/opt/agenthub/entrypoints/{test,build,lint}`. Requests cannot choose an executable, shell command, arguments, image, environment or mounts.
 
 Before production enablement, test network/DNS denial, namespaces, seccomp, privilege escalation, host filesystem visibility, process-tree kill, cgroup quotas, disk/output exhaustion, archive traversal and links, SSRF/redirects, concurrent idempotency, crash recovery, key rotation and cross-tenant isolation on the exact host/kernel/runsc/rootfs build. Obtain an independent security review. HMAC attestation authenticates the daemon's statement; it does not prove the kernel or hypervisor is vulnerability-free.
+
+
+## Implemented daemon and service manager
+
+`main.go` is the Go HTTP daemon. It requires root on a dedicated Linux runner VM, gVisor `runsc`, cgroup v2 and kernel seccomp. It provisions a size-limited per-job tmpfs, copies the pre-provisioned image into it, seals the image paths, stages the verified archive into a guest-owned writable workspace, and runs only the image's fixed operation entrypoint. The disposable rootfs is writable at the OCI layer to support build/test tools; the image paths are read-only by permissions and only the workspace is guest-writable. Attestation accurately reports `readOnlyRootFilesystem=false`. No host bind mounts are configured.
+
+A systemd unit is provided at `agenthub-runner.service`. Install the binary at `/opt/agenthub-runner/bin/agenthub-runner`, install the unit under `/etc/systemd/system/`, provision `/etc/agenthub-runner/runner.env` with root-only permissions, and create the state directory owned by root. The default listener is loopback; expose it only through a private TLS reverse proxy and firewall rules. The unit grants a bounded set of host capabilities because tmpfs mounts and gVisor namespace/cgroup setup require a privileged dedicated host. Do not deploy this unit on a shared application host.
+
+CI compiles the daemon and runs Go tests with the race detector. CI cannot validate actual gVisor isolation: that requires the provisioned host and independent adversarial testing described above.
