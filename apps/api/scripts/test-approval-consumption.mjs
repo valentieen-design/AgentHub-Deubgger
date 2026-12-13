@@ -77,15 +77,14 @@ try {
   const rlsClient = await pool.connect();
   try {
     await rlsClient.query('SET ROLE agenthub_tenant_rls_test');
+    const noTenant = await rlsClient.query('SELECT id FROM projects');
+    assert.equal(noTenant.rowCount, 0, 'missing tenant context must fail closed');
     await rlsClient.query("SELECT set_config('app.tenant_id', $1, false)", [tenantId]);
     const tenantA = await rlsClient.query('SELECT id FROM projects ORDER BY id');
     assert.deepEqual(tenantA.rows.map((row) => row.id), [projectId], 'RLS must hide other tenants projects');
     await rlsClient.query("SELECT set_config('app.tenant_id', $1, false)", [otherTenantId]);
     const tenantB = await rlsClient.query('SELECT id FROM projects ORDER BY id');
     assert.deepEqual(tenantB.rows.map((row) => row.id), [otherProjectId], 'RLS tenant context must switch visible tenant');
-    await rlsClient.query("SELECT set_config('app.tenant_id', '', false)");
-    const noTenant = await rlsClient.query('SELECT id FROM projects');
-    assert.equal(noTenant.rowCount, 0, 'missing tenant context must fail closed');
   } finally {
     await rlsClient.query('RESET ROLE');
     rlsClient.release();
