@@ -5,6 +5,7 @@ import { inspectRevisionReference } from './diagnostic-handler.js';
 import { inspectGitHubRepository } from './github-app.js';
 import { createRepositoryInventory } from './repository-diagnostic.js';
 import { inspectTypeScriptSyntax } from './typescript-syntax.js';
+import { inspectDependencyManifests } from './dependency-manifest.js';
 
 interface WorkItem {
   id: string;
@@ -138,6 +139,7 @@ async function executeDiagnostic(item: WorkItem): Promise<void> {
       ...syntax,
       sha256: createHash('sha256').update(JSON.stringify(syntax)).digest('hex')
     });
+    evidenceItems.push(inspectDependencyManifests(snapshot.sourceFiles));
   } else {
     evidenceItems.push(inspectRevisionReference({
       runId: item.run_id,
