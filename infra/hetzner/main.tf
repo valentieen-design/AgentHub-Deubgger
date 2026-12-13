@@ -1,11 +1,24 @@
+terraform_data "paid_resource_gate" {
+  input = "Hetzner provisioning is disabled unless explicitly approved."
+
+  lifecycle {
+    precondition {
+      condition     = var.enable_paid_resources
+      error_message = "Paid Hetzner resources are disabled. Set enable_paid_resources=true only after reviewing and approving the exact live quote and Terraform plan."
+    }
+  }
+}
+
 resource "hcloud_ssh_key" "operator" {
   name       = "${var.name}-operator"
   public_key = var.ssh_public_key
+  depends_on = [terraform_data.paid_resource_gate]
 }
 
 resource "hcloud_network" "runner" {
   name     = "${var.name}-private"
   ip_range = "10.88.0.0/16"
+  depends_on = [terraform_data.paid_resource_gate]
 }
 
 resource "hcloud_network_subnet" "runner" {
@@ -18,7 +31,6 @@ resource "hcloud_network_subnet" "runner" {
 resource "hcloud_firewall" "runner" {
   name = "${var.name}-ingress"
 
-  # SSH is restricted to the operator's explicitly supplied source ranges.
   rule {
     direction  = "in"
     protocol   = "tcp"
@@ -26,8 +38,6 @@ resource "hcloud_firewall" "runner" {
     source_ips = var.admin_ssh_cidrs
   }
 
-  # The TLS gateway is reachable only through the trusted worker VPN.
-  # The runner daemon itself remains bound to loopback.
   rule {
     direction  = "in"
     protocol   = "tcp"
@@ -35,7 +45,6 @@ resource "hcloud_firewall" "runner" {
     source_ips = var.worker_vpn_cidrs
   }
 
-  # Host egress is limited to DNS and HTTPS. Guest execution has no network.
   rule {
     direction       = "out"
     protocol        = "udp"
@@ -56,6 +65,7 @@ resource "hcloud_firewall" "runner" {
     port            = "443"
     destination_ips = ["0.0.0.0/0", "::/0"]
   }
+  depends_on = [terraform_data.paid_resource_gate]
 }
 
 resource "hcloud_server" "runner" {
@@ -109,5 +119,5 @@ resource "hcloud_server" "runner" {
     alias_ips = []
   }
 
-  depends_on = [hcloud_network_subnet.runner]
+  depends_on = [hcloud_network_subnet.runner, terraform_data.paid_resource_gate]
 }
