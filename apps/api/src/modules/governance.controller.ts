@@ -46,6 +46,36 @@ export class GovernanceController {
     });
   }
 
+
+  @Get('operations/reconciliation')
+  async reconciliation(@Req() request: AuthenticatedRequest) {
+    const principal = this.principal(request);
+    return this.database.withTenant(principal, async (client, membership) => {
+      if (!['owner', 'admin', 'auditor'].includes(membership.role)) {
+        throw new ForbiddenException('RECONCILIATION_READ_FORBIDDEN');
+      }
+      const result = await client.query(
+        `SELECT d.execution_id, d.run_id, d.work_item_id, d.state,
+                d.dispatch_attempts, d.reconciliation_attempts,
+                d.last_remote_state, d.last_error_code, d.reconciliation_error_code,
+                d.last_transition_at, d.last_reconciled_at, d.updated_at,
+                w.status AS work_status, w.last_error_code AS work_error_code
+         FROM sandbox_execution_dispatches d
+         LEFT JOIN work_items w ON w.id = d.work_item_id AND w.tenant_id = d.tenant_id
+         WHERE d.tenant_id = $1 AND d.state IN ('dispatching','unknown')
+         ORDER BY d.last_transition_at ASC LIMIT 100`,
+        [principal.tenantId],
+      );
+      const counts = await client.query(
+        `SELECT state, COUNT(*)::int AS count
+         FROM sandbox_execution_dispatches
+         WHERE tenant_id = $1 GROUP BY state ORDER BY state`,
+        [principal.tenantId],
+      );
+      return { unresolved: result.rows, counts: counts.rows };
+    });
+  }
+
   @Get('evidence')
   async evidence(@Req() request: AuthenticatedRequest, @Query('limit') rawLimit?: string) {
     const principal = this.principal(request);
