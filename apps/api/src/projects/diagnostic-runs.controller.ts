@@ -229,15 +229,15 @@ export class DiagnosticRunsController {
       const file = candidate as Record<string, unknown>;
       if (typeof file.path !== 'string' || typeof file.content !== 'string') throw new BadRequestException('PATCH_FILE_INVALID');
       const path = file.path, content = file.content;
+      const segments = path.split('/');
+      const lowerPath = path.toLowerCase();
+      const forbidden = new Set(['.git','.env','secrets','secret','credentials','credential','node_modules']);
+      const allowedExtensions = ['.ts','.tsx','.js','.jsx','.json','.md','.yml','.yaml','.css','.scss','.html','.sql','.sh','.toml','.xml'];
       if (path.length < 1 || path.length > 240 || content.length > 128 * 1024
         || path.startsWith('/') || path.includes('\\') || path.includes(':')
-        || path.split('/').some(part => !part || part === '.' || part === '..')
-        || /(^|\\/)\\.git(\\/|$)/i.test(path)
-        || /(^|\\/)\\.env(?:\\.|$)/i.test(path)
-        || /(^|\\/)(?:secrets?|credentials?)(\\/|$)/i.test(path)
-        || /(^|\\/)node_modules(\\/|$)/i.test(path)
-        || !/\\.(?:ts|tsx|js|jsx|json|md|ya?ml|css|scss|html|sql|sh|toml|xml)$/i.test(path)
-        || content.includes('\0')) throw new BadRequestException('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
+        || segments.some(part => !part || part === '.' || part === '..' || forbidden.has(part.toLowerCase()) || part.toLowerCase().startsWith('.env.'))
+        || !allowedExtensions.some(extension => lowerPath.endsWith(extension))
+        || content.includes('\\0')) throw new BadRequestException('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
       if (seen.has(path)) throw new BadRequestException('PATCH_DUPLICATE_FILE_PATH');
       seen.add(path);
       totalBytes += Buffer.byteLength(content, 'utf8');
