@@ -13,6 +13,7 @@ import {
 import { OidcAuthGuard } from '../auth/oidc-auth.guard';
 import { AuthenticatedRequest } from '../auth/auth.types';
 import { DatabaseService } from '../database/database.service';
+import { enqueueDiagnosticRun } from '../../../services/orchestrator/src/postgres-queue';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -64,6 +65,7 @@ export class DiagnosticRunsController {
         [principal.tenantId, projectId, revision.trim()],
       );
       const run = created.rows[0];
+      await enqueueDiagnosticRun(client, { tenantId: principal.tenantId, runId: run.id, sourceRevision: run.source_revision });
       await client.query(
         'INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, decision, details) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)',
         [principal.tenantId, membership.userId, 'diagnostic_run.create', 'diagnostic_run', run.id, 'allowed', JSON.stringify({ projectId, sourceRevision: run.source_revision })],
