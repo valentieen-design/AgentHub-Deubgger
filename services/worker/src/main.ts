@@ -13,12 +13,14 @@ import { inspectRuntimeSecurityPatterns } from './runtime-security.js';
 import { inspectAccessibilitySemantics } from './accessibility-audit.js';
 import { createConfiguredModelGateway } from '@agenthub/agent-runtime/model-gateway';
 import { superviseDiagnosticEvidence } from './agent-supervision.js';
+import { executeApprovedSandbox, type SandboxExecutorConfig, type SandboxExecutionRequest } from './sandbox-executor.js';
 
 interface WorkItem {
   id: string;
   tenant_id: string;
   run_id: string;
-  payload: { sourceRevision?: unknown; repositoryConnectionId?: string };
+  kind: 'diagnostic_run' | 'sandbox_execute';
+  payload: Record<string, unknown>;
   attempts: number;
   lease_token: string;
 }
@@ -52,21 +54,23 @@ async function claim(): Promise<WorkItem | null> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const exhausted = await client.query<{ id: string; tenant_id: string; run_id: string }>(
+    const exhausted = await client.query<{ id: string; tenant_id: string; run_id: string; kind: WorkItem['kind'] }>(
       `UPDATE work_items SET status = 'dead_letter', lease_owner = NULL, lease_token = NULL,
          lease_expires_at = NULL, last_error_code = COALESCE(last_error_code, 'LEASE_EXPIRED_MAX_ATTEMPTS'),
          updated_at = now()
        WHERE status = 'leased' AND lease_expires_at < now() AND attempts >= max_attempts
-       RETURNING id, tenant_id, run_id`
+       RETURNING id, tenant_id, run_id, kind`
     );
     for (const expired of exhausted.rows) {
-      await client.query(
-        `UPDATE diagnostic_runs SET status = 'failed', updated_at = now()
-         WHERE tenant_id = $1 AND id = $2 AND status IN ('queued','running')`,
-        [expired.tenant_id, expired.run_id]
-      );
+      if (expired.kind === 'diagnostic_run') {
+        await client.query(
+          `UPDATE diagnostic_runs SET status = 'failed', updated_at = now()
+           WHERE tenant_id = $1 AND id = $2 AND status IN ('queued','running')`,
+          [expired.tenant_id, expired.run_id]
+        );
+      }
       await appendEvent(client, expired.tenant_id, expired.run_id, 'worker.dead_letter', {
-        workItemId: expired.id, reason: 'LEASE_EXPIRED_MAX_ATTEMPTS'
+        workItemId: expired.id, reason: 'LEASE_EXPIRED_MAX_ATTEMPTS', kind: expired.kind
       });
     }
     const result = await client.query<WorkItem>(
@@ -81,7 +85,7 @@ async function claim(): Promise<WorkItem | null> {
            lease_token = gen_random_uuid(),
            lease_expires_at = now() + ($2::text || ' seconds')::interval, updated_at = now()
        FROM candidate WHERE item.id = candidate.id
-       RETURNING item.id, item.tenant_id, item.run_id, item.payload, item.attempts, item.lease_token`,
+       RETURNING item.id, item.tenant_id, item.run_id, item.kind, item.payload, item.attempts, item.lease_token`,
       [workerId, leaseSeconds]
     );
     const item = result.rows[0];
@@ -89,11 +93,17 @@ async function claim(): Promise<WorkItem | null> {
       await client.query('COMMIT');
       return null;
     }
-    const run = await client.query(
-      `UPDATE diagnostic_runs SET status = 'running', updated_at = now()
-       WHERE tenant_id = $1 AND id = $2 AND status IN ('queued','running') RETURNING id`,
-      [item.tenant_id, item.run_id]
-    );
+    const run = item.kind === 'diagnostic_run'
+      ? await client.query(
+          `UPDATE diagnostic_runs SET status = 'running', updated_at = now()
+           WHERE tenant_id = $1 AND id = $2 AND status IN ('queued','running') RETURNING id`,
+          [item.tenant_id, item.run_id]
+        )
+      : await client.query(
+          `SELECT id FROM diagnostic_runs
+           WHERE tenant_id = $1 AND id = $2 AND status = 'succeeded'`,
+          [item.tenant_id, item.run_id]
+        );
     if (!run.rowCount) {
       await client.query(
         `UPDATE work_items SET status = 'cancelled', lease_owner = NULL, lease_token = NULL,
@@ -246,6 +256,106 @@ async function executeDiagnostic(item: WorkItem): Promise<void> {
 }
 
 
+async function executeSandbox(item: WorkItem): Promise<void> {
+  const payload = item.payload;
+  const requiredString = (key: string): string => {
+    const value = payload[key];
+    if (typeof value !== 'string' || value.length === 0) throw new Error('SANDBOX_PAYLOAD_' + key.toUpperCase() + '_MISSING');
+    return value;
+  };
+  const endpoint = process.env.AGENTHUB_SANDBOX_URL ?? '';
+  const bearerToken = process.env.AGENTHUB_SANDBOX_TOKEN ?? '';
+  const attestationKey = process.env.AGENTHUB_SANDBOX_ATTESTATION_KEY ?? '';
+  const imageDigest = process.env.AGENTHUB_SANDBOX_IMAGE_DIGEST ?? '';
+  const artifactHosts = (process.env.AGENTHUB_SANDBOX_ARTIFACT_HOSTS ?? '')
+    .split(',').map((host) => host.trim().toLowerCase()).filter(Boolean);
+  const numberSetting = (name: string, fallback: number): number => {
+    const raw = process.env[name];
+    return raw === undefined ? fallback : Number(raw);
+  };
+  const config: SandboxExecutorConfig = {
+    endpoint, bearerToken, attestationKey, imageDigest, artifactHosts,
+    limits: {
+      cpuMillis: numberSetting('AGENTHUB_SANDBOX_CPU_MILLIS', 1000),
+      memoryMiB: numberSetting('AGENTHUB_SANDBOX_MEMORY_MIB', 1024),
+      pids: numberSetting('AGENTHUB_SANDBOX_PIDS', 64),
+      timeoutSeconds: numberSetting('AGENTHUB_SANDBOX_TIMEOUT_SECONDS', 300),
+      diskMiB: numberSetting('AGENTHUB_SANDBOX_DISK_MIB', 1024),
+    },
+  };
+  const runResult = await pool.query<{ source_revision: string; status: string }>(
+    'SELECT source_revision, status FROM diagnostic_runs WHERE tenant_id = $1 AND id = $2',
+    [item.tenant_id, item.run_id],
+  );
+  const run = runResult.rows[0];
+  if (!run || run.status !== 'succeeded') throw new Error('SANDBOX_REQUIRES_SUCCESSFUL_DIAGNOSTIC_RUN');
+  if (payload.sourceRevision !== run.source_revision) throw new Error('SANDBOX_SOURCE_REVISION_MISMATCH');
+  const operation = requiredString('operation');
+  if (operation !== 'test' && operation !== 'build' && operation !== 'lint') throw new Error('SANDBOX_OPERATION_NOT_ALLOWED');
+  const request: SandboxExecutionRequest = {
+    tenantId: item.tenant_id,
+    approvalId: requiredString('approvalId'),
+    resourceId: requiredString('resourceId'),
+    executionId: requiredString('executionId'),
+    workerId,
+    sourceRevision: run.source_revision,
+    sourceBundleUrl: requiredString('sourceBundleUrl'),
+    sourceBundleSha256: requiredString('sourceBundleSha256'),
+    imageDigest,
+    operation,
+  };
+  const attestation = await executeApprovedSandbox(request, config, { database: pool });
+  const canonical = JSON.stringify(attestation);
+  const digest = createHash('sha256').update(canonical).digest('hex');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const completed = await client.query(
+      `UPDATE work_items SET status = 'completed', lease_owner = NULL, lease_token = NULL,
+         lease_expires_at = NULL, updated_at = now()
+       WHERE id = $1 AND status = 'leased' AND lease_token = $2::uuid AND lease_expires_at > now()`,
+      [item.id, item.lease_token],
+    );
+    if (!completed.rowCount) {
+      await client.query('ROLLBACK');
+      return;
+    }
+    const eventId = await appendEvent(client, item.tenant_id, item.run_id, 'sandbox.execution.attested', {
+      workItemId: item.id,
+      executionId: attestation.executionId,
+      approvalId: attestation.approvalId,
+      executionDigest: attestation.executionDigest,
+      operation: attestation.operation,
+      exitCode: attestation.exitCode,
+      imageDigest: attestation.imageDigest,
+      sourceRevision: attestation.sourceRevision,
+      stdoutSha256: attestation.stdoutSha256,
+      stderrSha256: attestation.stderrSha256,
+      sandboxProfile: attestation.sandboxProfile,
+    });
+    await client.query(
+      `INSERT INTO evidence_objects
+        (tenant_id, run_id, kind, object_uri, sha256, metadata, payload, payload_canonical, payload_digest_sha256)
+       VALUES ($1, $2, 'sandbox_attestation', $3, $4, $5::jsonb, $6::jsonb, $7, $8)`,
+      [item.tenant_id, item.run_id, 'agenthub://sandbox-executions/' + attestation.executionId,
+        digest, JSON.stringify({ eventId, executionId: attestation.executionId, operation: attestation.operation }),
+        canonical, canonical, digest],
+    );
+    await appendEvent(client, item.tenant_id, item.run_id, 'sandbox.execution.completed', {
+      executionId: attestation.executionId,
+      outcome: attestation.exitCode === 0 ? 'passed' : 'failed',
+      exitCode: attestation.exitCode,
+      evidenceDigest: digest,
+    });
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function execute(item: WorkItem): Promise<void> {
   const heartbeatMs = Math.max(5_000, Math.floor(leaseSeconds * 1_000 / 3));
   const heartbeat = setInterval(() => {
@@ -270,7 +380,8 @@ async function execute(item: WorkItem): Promise<void> {
   }, heartbeatMs);
   heartbeat.unref();
   try {
-    await executeDiagnostic(item);
+    if (item.kind === 'sandbox_execute') await executeSandbox(item);
+    else await executeDiagnostic(item);
   } finally {
     clearInterval(heartbeat);
   }
