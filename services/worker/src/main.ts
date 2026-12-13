@@ -2,7 +2,8 @@ import { hostname } from 'node:os';
 import { randomUUID, createHash } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
 import { inspectRevisionReference } from './diagnostic-handler.js';
-import { inspectGitHubRepository } from './github-app.js';
+import { inspectGitHubRepository, applyApprovedRepositoryPatch } from './github-app.js';
+import { validateRepositoryPatchFiles } from './repository-patch.js';
 import { createRepositoryInventory } from './repository-diagnostic.js';
 import { inspectTypeScriptSyntax } from './typescript-syntax.js';
 import { inspectDependencyManifests } from './dependency-manifest.js';
@@ -21,7 +22,7 @@ interface WorkItem {
   id: string;
   tenant_id: string;
   run_id: string;
-  kind: 'diagnostic_run' | 'sandbox_execute';
+  kind: 'diagnostic_run' | 'sandbox_execute' | 'repository_patch';
   payload: Record<string, unknown>;
   attempts: number;
   lease_token: string;
@@ -378,6 +379,109 @@ async function executeSandbox(item: WorkItem): Promise<void> {
   }
 }
 
+
+async function executeRepositoryPatch(item: WorkItem): Promise<void> {
+  const payload = item.payload;
+  const required = (key: string): string => {
+    const value = payload[key];
+    if (typeof value !== 'string' || !value) throw new Error('PATCH_PAYLOAD_' + key.toUpperCase() + '_MISSING');
+    return value;
+  };
+  const executionId = required('executionId');
+  const approvalId = required('approvalId');
+  const resourceId = required('resourceId');
+  const connectionId = required('repositoryConnectionId');
+  const repositoryId = required('repositoryId');
+  const installationId = required('installationId');
+  const baseCommitSha = required('baseCommitSha');
+  const patchDigest = required('patchDigest');
+  if (!/^[a-f0-9-]{36}$/.test(executionId) || !/^[a-f0-9]{40}$/.test(baseCommitSha)
+    || !/^[a-f0-9]{64}$/.test(patchDigest)) throw new Error('PATCH_IMMUTABLE_BINDING_INVALID');
+  const files = validateRepositoryPatchFiles(payload.files);
+  const canonical = JSON.stringify({
+    tenantId: item.tenant_id, approvalId, repositoryConnectionId: connectionId,
+    baseCommitSha, files
+  });
+  const actualDigest = createHash('sha256').update(canonical).digest('hex');
+  if (actualDigest !== patchDigest) throw new Error('PATCH_DIGEST_MISMATCH');
+
+  const linked = await pool.query<{ external_repo_id: string; credential_reference: string; source_revision: string; run_status: string }>(
+    `SELECT rc.external_repo_id, rc.credential_reference, dr.source_revision, dr.status AS run_status
+     FROM repository_connections rc
+     JOIN diagnostic_runs dr ON dr.tenant_id=rc.tenant_id AND dr.project_id=rc.project_id
+     WHERE rc.tenant_id=$1 AND rc.id=$2 AND dr.id=$3`,
+    [item.tenant_id, connectionId, item.run_id]
+  );
+  const repository = linked.rows[0];
+  if (!repository || repository.run_status !== 'succeeded' || repository.source_revision !== baseCommitSha
+    || repository.external_repo_id !== repositoryId
+    || repository.credential_reference !== `github-app-installation://${installationId}`) {
+    throw new Error('PATCH_REPOSITORY_OR_BASE_REVISION_MISMATCH');
+  }
+  const transitioned = await pool.query<{ transitioned: boolean }>(
+    `SELECT public.transition_repository_patch_execution(
+       $1::uuid,$2::uuid,ARRAY['prepared','applying']::text[],'applying',$3::jsonb
+     ) AS transitioned`,
+    [executionId,item.tenant_id,JSON.stringify({ workItemId:item.id,workerId,attempt:item.attempts,patchDigest })]
+  );
+  if (!transitioned.rows[0]?.transitioned) throw new Error('PATCH_EXECUTION_STATE_CONFLICT');
+  const { consumeApprovalGrant } = await import('./approval-grants.js');
+  const consumed = await consumeApprovalGrant(pool, {
+    tenantId: item.tenant_id, approvalId, action: 'repository_write',
+    resourceId, executionId, executionDigest: patchDigest, workerId
+  });
+  if (!consumed) throw new Error('PATCH_APPROVAL_DENIED');
+  const result = await applyApprovedRepositoryPatch({
+    repositoryId, installationId, baseCommitSha, executionId, patchDigest, files
+  });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const completed = await client.query(
+      `UPDATE work_items SET status='completed',lease_owner=NULL,lease_token=NULL,
+       lease_expires_at=NULL,updated_at=now()
+       WHERE id=$1 AND status='leased' AND lease_token=$2::uuid AND lease_expires_at>now()`,
+      [item.id,item.lease_token]
+    );
+    if (!completed.rowCount) { await client.query('ROLLBACK'); return; }
+    const eventId = await appendEvent(client,item.tenant_id,item.run_id,'repository.patch.proposed',{
+      executionId,branchName:result.branchName,commitSha:result.commitSha,
+      baseCommitSha,patchDigest,changedFiles:result.changedFiles,merged:false
+    });
+    const evidence = {
+      adapter:'approved-github-patch-proposer',dimension:'CROSS_CUTTING_REPOSITORY_MUTATION',
+      check:'approved_patch_branch_creation',outcome:'passed',
+      executionId,branchName:result.branchName,commitSha:result.commitSha,baseCommitSha,
+      patchDigest,changedFiles:result.changedFiles,merged:false,
+      limitations:['Creates a proposal branch only; it never merges or deploys.','No repository code, hooks, package scripts or tests are executed by this worker.'],
+      eventId
+    };
+    const evidenceDigest=createHash('sha256').update(JSON.stringify(evidence)).digest('hex');
+    await client.query(
+      `INSERT INTO evidence_objects
+       (tenant_id,run_id,kind,object_uri,sha256,metadata,payload,payload_canonical,payload_digest_sha256)
+       VALUES($1,$2,'repository_patch',$3,$4,$5::jsonb,$6::jsonb,$7,$8)`,
+      [item.tenant_id,item.run_id,`https://github.com/${repositoryId}/tree/${result.branchName}`,
+       evidenceDigest,JSON.stringify({eventId,executionId,branchName:result.branchName,commitSha:result.commitSha}),
+       JSON.stringify(evidence),JSON.stringify(evidence),evidenceDigest]
+    );
+    const state = await client.query<{ transitioned:boolean }>(
+      `SELECT public.transition_repository_patch_execution(
+        $1::uuid,$2::uuid,ARRAY['applying']::text[],'completed',$3::jsonb
+      ) AS transitioned`,
+      [executionId,item.tenant_id,JSON.stringify({commitSha:result.commitSha,branchName:result.branchName})]
+    );
+    if (!state.rows[0]?.transitioned) throw new Error('PATCH_COMPLETION_STATE_CONFLICT');
+    await appendEvent(client,item.tenant_id,item.run_id,'repository.patch.completed',{
+      executionId,branchName:result.branchName,commitSha:result.commitSha,merged:false,evidenceDigest
+    });
+    await client.query('COMMIT');
+  } catch(error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
+}
+
 async function execute(item: WorkItem): Promise<void> {
   const heartbeatMs = Math.max(5_000, Math.floor(leaseSeconds * 1_000 / 3));
   const heartbeat = setInterval(() => {
@@ -403,6 +507,7 @@ async function execute(item: WorkItem): Promise<void> {
   heartbeat.unref();
   try {
     if (item.kind === 'sandbox_execute') await executeSandbox(item);
+    else if (item.kind === 'repository_patch') await executeRepositoryPatch(item);
     else await executeDiagnostic(item);
   } finally {
     clearInterval(heartbeat);
