@@ -24,13 +24,19 @@ async function appJwt(): Promise<string> {
     .sign(signingKey);
 }
 
-async function github<T>(path: string, token: string, method: 'GET' | 'POST' = 'GET'): Promise<T> {
+async function github<T>(
+  path: string,
+  token: string,
+  method: 'GET' | 'POST' | 'PATCH' = 'GET',
+  body?: Record<string, unknown>
+): Promise<T> {
   const response = await fetch(`${API}${path}`, {
     method,
-    ...(method === 'POST' ? { body: '{}' } : {}),
+    ...(method !== 'GET' ? { body: JSON.stringify(body ?? {}) } : {}),
     headers: {
       accept: 'application/vnd.github+json',
       authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
       'x-github-api-version': '2022-11-28',
       'user-agent': 'AgentHub-TITAN'
     },
@@ -65,7 +71,7 @@ export async function inspectGitHubRepository(input: {
   const installation = await github<{ token: string }>(
     `/app/installations/${input.installationId}/access_tokens`,
     jwt,
-    'POST'
+    'POST', { permissions: { contents: 'write' } }
   );
   const token = installation.token;
   const repo = await github<{ id: number; full_name: string; default_branch: string }>(
@@ -130,4 +136,98 @@ export async function inspectGitHubRepository(input: {
       'Other languages, oversized files, generated code and omitted files are not analysed.'
     ]
   };
+}
+
+
+export interface ApprovedPatchFile {
+  path: string;
+  content: string;
+}
+
+export interface ApprovedRepositoryPatchInput {
+  repositoryId: string;
+  installationId: string;
+  baseCommitSha: string;
+  executionId: string;
+  patchDigest: string;
+  files: ApprovedPatchFile[];
+}
+
+/**
+ * Creates an immutable proposal branch and commit from explicitly approved
+ * text-file replacements. It never merges, runs hooks, or executes repository code.
+ */
+export async function applyApprovedRepositoryPatch(input: ApprovedRepositoryPatchInput): Promise<{
+  branchName: string;
+  commitSha: string;
+  changedFiles: number;
+}> {
+  if (!/^\\d{1,20}$/.test(input.repositoryId) || !/^\\d{1,20}$/.test(input.installationId)) {
+    throw new Error('INVALID_GITHUB_INSTALLATION_OR_REPOSITORY_ID');
+  }
+  if (!/^[a-f0-9]{40}$/.test(input.baseCommitSha) || !/^[a-f0-9-]{36}$/.test(input.executionId)
+    || !/^[a-f0-9]{64}$/.test(input.patchDigest)) throw new Error('INVALID_APPROVED_PATCH_BINDING');
+  if (!Array.isArray(input.files) || input.files.length < 1 || input.files.length > 20) {
+    throw new Error('PATCH_FILE_COUNT_OUT_OF_RANGE');
+  }
+  let totalBytes = 0;
+  const seen = new Set<string>();
+  for (const file of input.files) {
+    if (!file || typeof file.path !== 'string' || typeof file.content !== 'string'
+      || file.path.length > 240 || file.content.length > 128 * 1024
+      || file.path.startsWith('/') || file.path.includes('\\\\')
+      || file.path.split('/').some(part => !part || part === '.' || part === '..')
+      || /(^|\\/)\\.git(\\/|$)/i.test(file.path)
+      || /(^|\\/)(?:\.env(?:\\.|$)|secrets?)(?:\\/|$)/i.test(file.path)
+      || /(^|\\/)node_modules(\\/|$)/i.test(file.path)
+      || !/\\.(?:ts|tsx|js|jsx|json|md|ya?ml|css|scss|html|sql|sh|toml|xml)$/i.test(file.path)
+      || file.content.includes('\\0')) throw new Error('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
+    if (seen.has(file.path)) throw new Error('PATCH_DUPLICATE_FILE_PATH');
+    seen.add(file.path);
+    totalBytes += Buffer.byteLength(file.content, 'utf8');
+  }
+  if (totalBytes > 512 * 1024) throw new Error('PATCH_TOTAL_SIZE_EXCEEDED');
+
+  const jwt = await appJwt();
+  const installation = await github<{ token: string }>(
+    `/app/installations/${input.installationId}/access_tokens`, jwt, 'POST',
+    { permissions: { contents: 'write' } }
+  );
+  const token = installation.token;
+  const repository = await github<{ full_name: string }>(`/repositories/${input.repositoryId}`, token);
+  const [owner, name] = repository.full_name.split('/');
+  if (!owner || !name) throw new Error('INVALID_GITHUB_REPOSITORY_NAME');
+  const base = await github<{ sha: string; commit: { tree: { sha: string } } }>(
+    `/repos/${owner}/${name}/commits/${input.baseCommitSha}`, token
+  );
+  if (base.sha !== input.baseCommitSha) throw new Error('PATCH_BASE_COMMIT_MISMATCH');
+
+  const branchName = `agenthub/${input.executionId}`;
+  const commitMessage = `AgentHub approved patch\\n\\nAgentHub-Execution: ${input.executionId}\\nPatch-Digest: ${input.patchDigest}`;
+  const blobEntries = await Promise.all(input.files.map(async file => {
+    const blob = await github<{ sha: string }>(`/repos/${owner}/${name}/git/blobs`, token, 'POST', {
+      content: file.content, encoding: 'utf-8'
+    });
+    return { path: file.path, mode: '100644', type: 'blob', sha: blob.sha };
+  }));
+  const tree = await github<{ sha: string }>(`/repos/${owner}/${name}/git/trees`, token, 'POST', {
+    base_tree: base.commit.tree.sha, tree: blobEntries
+  });
+  const commit = await github<{ sha: string }>(`/repos/${owner}/${name}/git/commits`, token, 'POST', {
+    message: commitMessage, tree: tree.sha, parents: [base.sha]
+  });
+
+  try {
+    await github(`/repos/${owner}/${name}/git/refs`, token, 'POST', {
+      ref: `refs/heads/${branchName}`, sha: commit.sha
+    });
+  } catch (error) {
+    // A retry may find the branch created by the first attempt. Accept only
+    // the exact commit whose parent and embedded immutable execution binding match.
+    const existing = await github<{ object: { sha: string } }>(
+      `/repos/${owner}/${name}/git/ref/heads/${branchName}`, token
+    );
+    if (existing.object.sha !== commit.sha) throw new Error('PATCH_BRANCH_ALREADY_EXISTS_WITH_DIFFERENT_COMMIT');
+  }
+  return { branchName, commitSha: commit.sha, changedFiles: input.files.length };
 }
