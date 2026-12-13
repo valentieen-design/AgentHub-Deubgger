@@ -206,9 +206,9 @@ export function digestSandboxRequest(input: SandboxExecutionRequest, imageDigest
 }
 
 /**
- * Consumes the human approval before dispatch. Any configuration, network or
- * attestation failure stops the action. The consumed grant is intentionally
- * not recycled; operators must request a fresh approval for a retry.
+ * Consumes the human approval before dispatch. A retry is permitted only for
+ * the same immutable execution ID and digest; the database function and runner
+ * both enforce idempotency. Any changed intent is rejected.
  */
 export async function executeApprovedSandbox(
   input: SandboxExecutionRequest,
