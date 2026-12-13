@@ -6,6 +6,7 @@ import { inspectGitHubRepository, applyApprovedRepositoryPatch } from './github-
 import { validateRepositoryPatchFiles } from './repository-patch.js';
 import { createRepositoryInventory } from './repository-diagnostic.js';
 import { inspectTypeScriptSyntax } from './typescript-syntax.js';
+import { inspectTypeScriptSemantics } from './typescript-semantics.js';
 import { inspectDependencyManifests } from './dependency-manifest.js';
 import { scanForSecretPatterns } from './secret-scan.js';
 import { inspectDependencyReproducibility } from './dependency-reproducibility.js';
@@ -175,6 +176,11 @@ async function executeDiagnostic(item: WorkItem): Promise<void> {
     evidenceItems.push({
       ...syntax,
       sha256: createHash('sha256').update(JSON.stringify(syntax)).digest('hex')
+    });
+    const semantics = inspectTypeScriptSemantics(snapshot.sourceFiles);
+    evidenceItems.push({
+      ...semantics,
+      sha256: createHash('sha256').update(JSON.stringify(semantics)).digest('hex')
     });
     evidenceItems.push(inspectDependencyManifests(snapshot.sourceFiles));
     evidenceItems.push(scanForSecretPatterns(snapshot.sourceFiles));
