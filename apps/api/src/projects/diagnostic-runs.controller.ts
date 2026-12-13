@@ -141,6 +141,9 @@ export class DiagnosticRunsController {
       const run = runResult.rows[0];
       if (!run) throw new NotFoundException('DIAGNOSTIC_RUN_NOT_FOUND');
       if (run.status !== 'succeeded') throw new ConflictException('SANDBOX_EXECUTION_REQUIRES_SUCCESSFUL_DIAGNOSTIC_RUN');
+      if (typeof run.source_revision !== 'string' || !/^[a-f0-9]{40,64}$/i.test(run.source_revision)) {
+        throw new ConflictException('SANDBOX_EXECUTION_REQUIRES_PINNED_COMMIT_SHA');
+      }
 
       const resourceId = 'run:' + runId + ':bundle:' + input.sourceBundleSha256 + ':operation:' + input.operation;
       const approval = await client.query(
