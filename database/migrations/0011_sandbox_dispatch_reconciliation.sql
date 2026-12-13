@@ -77,7 +77,7 @@ CREATE FUNCTION public.transition_sandbox_dispatch(
   p_next_state text,
   p_metadata jsonb DEFAULT '{}'::jsonb
 ) RETURNS boolean
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $
 DECLARE
   v_previous_state text;
 BEGIN
