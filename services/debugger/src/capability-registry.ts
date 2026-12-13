@@ -42,6 +42,15 @@ const IMPLEMENTED: Partial<Record<DiagnosticDimension, {
       'Sanitizer recognition is incomplete and findings require human review.'
     ]
   },
+  D6_CONCURRENCY_DISTRIBUTION: {
+    id: 'static-concurrency-ordering-audit',
+    requiredTools: ['typescript-ast', 'bounded-source-retrieval'],
+    evidenceTypes: ['unawaited_async_operation', 'async_callback_ordering', 'unobserved_event_handler'],
+    limitations: [
+      'Experimental static async-ordering heuristics; no race detector, thread/lock graph, distributed trace or fault injection.',
+      'Promise-returning API names are heuristic and findings require human review.'
+    ]
+  },
   D10_CRYPTOGRAPHY: {
     id: 'static-cryptography-pattern-audit',
     requiredTools: ['bounded-source-retrieval', 'cryptographic-pattern-rules'],
