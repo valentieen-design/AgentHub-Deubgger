@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PATH_METADATA } from '@nestjs/common/constants';
 import { ProjectsController } from '../../apps/api/src/projects/projects.controller';
+import { DiagnosticRunsController } from '../../apps/api/src/projects/diagnostic-runs.controller';
+import { RepositoryConnectionsController } from '../../apps/api/src/projects/repository-connections.controller';
 import type { DatabaseService } from '../../apps/api/src/database/database.service';
 import type { AuthenticatedRequest } from '../../apps/api/src/auth/auth.types';
 
@@ -59,6 +61,8 @@ test('project creation writes the project and audit event for an authorized tena
   assert.match(calls[1]?.sql ?? '', /INSERT INTO audit_events/);
 });
 
-test('versioned project route relies on the single global v1 prefix', () => {
+test('versioned project and execution routes rely on the single global v1 prefix', () => {
   assert.equal(Reflect.getMetadata(PATH_METADATA, ProjectsController), 'projects');
+  assert.equal(Reflect.getMetadata(PATH_METADATA, DiagnosticRunsController), 'projects/:projectId/runs');
+  assert.equal(Reflect.getMetadata(PATH_METADATA, RepositoryConnectionsController), 'projects/:projectId/repositories');
 });
