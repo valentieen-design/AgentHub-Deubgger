@@ -60,7 +60,7 @@ const IMPLEMENTED: Partial<Record<DiagnosticDimension, {
       'Cleanup in another module or framework lifecycle may not be recognised; findings require human review.'
     ]
   },
-  D8_BINARY_ABI: {
+  D8_BINARY_ABI_INSTRUCTIONS: {
     id: 'binary-format-header-inspector',
     requiredTools: ['bounded-github-binary-blob-retrieval'],
     evidenceTypes: ['binary_format', 'architecture_metadata', 'bitness', 'endianness'],
