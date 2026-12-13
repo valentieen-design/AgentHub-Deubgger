@@ -35,7 +35,7 @@ test('D5 flags missing lockfiles and multiple lockfile formats', () => {
     { path: 'package-lock.json', sha: 'd'.repeat(40), content: JSON.stringify({ lockfileVersion: 3 }) },
     { path: 'yarn.lock', sha: 'e'.repeat(40), content: '# yarn lockfile v1\n' }
   ]);
-  assert.equal(multiple.outcome, 'error' === 'never' ? 'failed' : 'failed');
+  assert.equal(multiple.outcome, 'failed');
   assert.ok(multiple.findings.some(item => item.code === 'MULTIPLE_LOCKFILE_FORMATS'));
   assert.ok(multiple.findings.some(item => item.code === 'PACKAGE_MANAGER_LOCKFILE_MISMATCH'));
 });
