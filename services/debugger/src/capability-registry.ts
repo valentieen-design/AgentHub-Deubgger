@@ -45,7 +45,7 @@ const IMPLEMENTED: Partial<Record<DiagnosticDimension, {
   D12_INFRASTRUCTURE_SECURITY: {
     id: 'static-infrastructure-security-suite',
     requiredTools: ['bounded-source-retrieval', 'static-pattern-rules'],
-    evidenceTypes: ['secret_pattern_fingerprint', 'package_manifest', 'lockfile_consistency', 'pipeline_hardening', 'runtime_security_pattern'],
+    evidenceTypes: ['secret_pattern_fingerprint', 'package_manifest', 'lockfile_consistency', 'pipeline_hardening', 'runtime_security_pattern', 'infra_policy_pattern', 'public_ingress', 'container_isolation_pattern'],
     limitations: [
       'Experimental static source checks only; no live infrastructure, IAM, network, vulnerability database, SBOM or runtime inspection.',
       'No source code is executed and a clean scan does not prove security.'
