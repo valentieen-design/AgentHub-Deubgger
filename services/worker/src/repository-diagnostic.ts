@@ -4,7 +4,7 @@ import type { GitHubRepositorySnapshot } from './github-app.js';
 export function createRepositoryInventory(snapshot: GitHubRepositorySnapshot) {
   const extensions = new Map<string, number>();
   for (const file of snapshot.files) {
-    const match = /\\.([A-Za-z0-9]{1,16})$/.exec(file.path);
+    const match = /\.([A-Za-z0-9]{1,16})$/.exec(file.path);
     const extension = match ? match[1]!.toLowerCase() : '[no extension]';
     extensions.set(extension, (extensions.get(extension) ?? 0) + 1);
   }
