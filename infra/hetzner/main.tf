@@ -16,8 +16,8 @@ resource "hcloud_ssh_key" "operator" {
 }
 
 resource "hcloud_network" "runner" {
-  name     = "${var.name}-private"
-  ip_range = "10.88.0.0/16"
+  name       = "${var.name}-private"
+  ip_range   = "10.88.0.0/16"
   depends_on = [terraform_data.paid_resource_gate]
 }
 
