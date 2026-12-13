@@ -10,6 +10,8 @@ import { scanForSecretPatterns } from './secret-scan.js';
 import { inspectDependencyReproducibility } from './dependency-reproducibility.js';
 import { inspectPipelineHardening } from './pipeline-hardening.js';
 import { inspectRuntimeSecurityPatterns } from './runtime-security.js';
+import { inspectCryptographyPatterns } from './cryptography-audit.js';
+import { inspectTemporalPatterns } from './temporal-audit.js';
 import { inspectAccessibilitySemantics } from './accessibility-audit.js';
 import { createConfiguredModelGateway } from '@agenthub/agent-runtime/model-gateway';
 import { superviseDiagnosticEvidence } from './agent-supervision.js';
@@ -163,6 +165,8 @@ async function executeDiagnostic(item: WorkItem): Promise<void> {
     evidenceItems.push(inspectPipelineHardening(snapshot.sourceFiles));
     evidenceItems.push(inspectRuntimeSecurityPatterns(snapshot.sourceFiles));
     evidenceItems.push(inspectAccessibilitySemantics(snapshot.sourceFiles));
+    evidenceItems.push(inspectCryptographyPatterns(snapshot.sourceFiles));
+    evidenceItems.push(inspectTemporalPatterns(snapshot.sourceFiles));
   } else {
     evidenceItems.push(inspectRevisionReference({
       runId: item.run_id,
