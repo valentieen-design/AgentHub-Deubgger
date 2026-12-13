@@ -1,3 +1,9 @@
+variable "enable_paid_resources" {
+  description = "Explicit cost gate. Keep false; set true only after approving the exact provider quote and Terraform plan."
+  type        = bool
+  default     = false
+}
+
 variable "location" {
   description = "Hetzner Cloud location. nbg1 is the proposed initial European location."
   type        = string
