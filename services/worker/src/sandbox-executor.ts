@@ -42,7 +42,7 @@ export interface SandboxAttestation {
   stderrSha256: string;
   sandboxProfile: 'agenthub-untrusted-v1';
   networkEgress: false;
-  readOnlyRootFilesystem: true;
+  readOnlyRootFilesystem: false;
   hostMounts: false;
   privileged: false;
   allCapabilitiesDropped: true;
