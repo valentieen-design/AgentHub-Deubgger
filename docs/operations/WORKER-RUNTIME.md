@@ -52,7 +52,7 @@ pnpm --filter @agenthub/worker dev
 
 ## Approved remote sandbox execution
 
-The API exposes `POST /projects/:projectId/runs/:runId/sandbox-execution`. It requires an authenticated owner/admin/engineer, a successful diagnostic run, and an unexpired approved `sandbox_execute` approval whose resource is exactly `run:<runId>`. It enqueues one `sandbox_execute` item per run. Migration 0009 extends the durable queue and constrains the required payload fields.
+The API exposes `POST /projects/:projectId/runs/:runId/sandbox-execution`. It requires an authenticated owner/admin/engineer, a successful diagnostic run, and an unexpired approved `sandbox_execute` approval whose resource is exactly `run:<runId>:bundle:<sha256>:operation:<operation>`. It enqueues one `sandbox_execute` item per run. Migration 0009 extends the durable queue and constrains the required payload fields.
 
 The worker re-reads the run's pinned source revision, validates the job payload, then calls `executeApprovedSandbox`. That function calculates a canonical execution digest, consumes the matching approval through the database function, and only then calls the configured HTTPS runner. The response must contain a constant-time-verified HMAC attestation bound to the approval, resource, tenant, execution UUID/digest, source revision/bundle digest, runtime image digest and operation. Isolation assertions, timestamps, exit code and output hashes are checked. The verified attestation and its signature are stored as tenant/run-scoped evidence and lifecycle events.
 
