@@ -36,7 +36,8 @@ export class ProjectsController {
       throw new BadRequestException('INVALID_PROJECT_BODY');
     }
     const input = body as Record<string, unknown>;
-    if (typeof input.name !== 'string' || input.name.trim().length < 2 || input.name.trim().length > 120) {
+    const projectName = input.name;
+    if (typeof projectName !== 'string' || projectName.trim().length < 2 || projectName.trim().length > 120) {
       throw new BadRequestException('PROJECT_NAME_MUST_BE_2_TO_120_CHARACTERS');
     }
     if (input.description !== undefined && input.description !== null &&
@@ -50,7 +51,7 @@ export class ProjectsController {
       }
       const created = await client.query(
         'INSERT INTO projects (tenant_id, name, description) VALUES ($1, $2, $3) RETURNING id, name, description, created_at',
-        [principal.tenantId, input.name.trim(), input.description ?? null],
+        [principal.tenantId, projectName.trim(), input.description ?? null],
       );
       const project = created.rows[0];
       await client.query(
