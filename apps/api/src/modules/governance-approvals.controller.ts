@@ -54,6 +54,9 @@ export class GovernanceApprovalsController {
     if (typeof input.reason !== 'string' || input.reason.trim().length < 10 || input.reason.trim().length > 1000) {
       throw new BadRequestException('APPROVAL_REASON_MUST_BE_10_TO_1000_CHARACTERS');
     }
+    const action = input.action;
+    const resourceId = input.resourceId.trim();
+    const reason = input.reason.trim();
 
     return this.database.withTenant(principal, async (client, membership) => {
       if (!['owner', 'admin', 'engineer'].includes(membership.role)) throw new ForbiddenException('APPROVAL_REQUEST_FORBIDDEN');
@@ -62,7 +65,7 @@ export class GovernanceApprovalsController {
           (tenant_id, requested_by, action, resource_id, reason, expires_at)
          VALUES ($1, $2, $3, $4, $5, now() + interval '24 hours')
          RETURNING id, action, resource_id, reason, status, expires_at, created_at`,
-        [principal.tenantId, membership.userId, input.action, input.resourceId.trim(), input.reason.trim()],
+        [principal.tenantId, membership.userId, action, resourceId, reason],
       );
       const approval = result.rows[0];
       await client.query(
