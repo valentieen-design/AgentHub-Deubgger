@@ -47,6 +47,18 @@ CREATE TRIGGER tenant_subscription_sync_entitlement
 AFTER INSERT OR UPDATE OF plan_code,status ON tenant_subscriptions
 FOR EACH ROW EXECUTE FUNCTION public.sync_subscription_entitlement();
 
+CREATE OR REPLACE FUNCTION public.create_default_tenant_subscription()
+RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $default_subscription$
+BEGIN
+  INSERT INTO tenant_subscriptions(tenant_id,plan_code,status)
+  VALUES(NEW.id,'starter','complimentary') ON CONFLICT(tenant_id) DO NOTHING;
+  RETURN NEW;
+END;
+$default_subscription$;
+CREATE TRIGGER tenants_create_default_subscription
+AFTER INSERT ON tenants FOR EACH ROW
+EXECUTE FUNCTION public.create_default_tenant_subscription();
+
 CREATE TABLE tenant_subscription_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
