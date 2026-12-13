@@ -11,7 +11,7 @@
 - Diagnostic-run create/list/detail/cancel API, tenant-checked lifecycle event retrieval and tenant-checked evidence metadata retrieval. Projects UI can queue a run against a connected repository and full 40-character commit SHA, then inspect recorded lifecycle events and evidence metadata. Runs may be pinned to a project repository connection; the connection ID is included in the durable job payload. Run creation and durable queue insertion share one database transaction; cancellation updates the run, cancels queued/leased work and records an audit event.
 - PostgreSQL row-level security policies for tenant-owned records.
 - Typed run-event and diagnostic contracts.
-- Sixteen specialist role definitions; these are role definitions, not executing agents.
+- Sixteen specialist role definitions exposed through an authenticated tenant agent-catalog API and a responsive console directory. The UI explicitly marks each role as defined/not connected; these are not executing agents.
 - D1–D12 capability registry contract; only D1 repository inventory, D2 TypeScript/JavaScript syntax parsing and D3 root package-manifest inspection have initial worker adapters. D4–D12 remain unimplemented and all dimensions require broader conformance tests.
 - Workflow run state machine.
 - PostgreSQL-backed durable work queue with tenant-scoped jobs, atomic `FOR UPDATE SKIP LOCKED` claims, bounded leases, lease renewal, lease-token completion, retry scheduling, cancellation and dead-letter handling. Diagnostic run creation enqueues its work item in the same database transaction.
@@ -41,7 +41,7 @@
 - Real language/runtime debugger adapters and sandbox provisioning.
 - APEX modality execution engines and MAML integration. The exact MAML source specification is still required before its internals can be implemented accurately.
 - External object storage for large evidence, signed worker events and streaming/event transport. Current diagnostic evidence is stored as small PostgreSQL-backed event payloads with SHA-256 digests. Approval records are not yet consumed by worker mutation paths.
-- Complete operational console, settings, organization management and agent-specific chat experiences. The Operations and Governance read views are now API-backed; policy administration, global evidence payload vault and tenant settings remain outstanding.
+- Complete operational console, settings, organization management, model-backed agent execution and agent-specific chat experiences. The Operations and Governance read views are now API-backed; policy administration, global evidence payload vault and tenant settings remain outstanding.
 - Production infrastructure, deployment, secrets integration, load/soak testing, disaster recovery and security review.
 
 Do not expose planned capabilities as available product features until implementation and acceptance tests pass. A green CI run validates only the code paths covered by the current workflow; it does not establish production readiness.
