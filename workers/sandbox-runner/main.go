@@ -157,10 +157,11 @@ func (s *Server) run(ctx context.Context,r Request)(Response,error) {
 	config,e:=json.Marshal(spec); if e!=nil{return Response{},e}; if e=os.WriteFile(filepath.Join(job,"config.json"),config,0600); e!=nil{return Response{},e}
 	start:=time.Now().UTC(); timeout,cancel:=context.WithTimeout(ctx,time.Duration(r.Limits.TimeoutSeconds)*time.Second); defer cancel()
 	cmd:=exec.CommandContext(timeout,s.runsc,"run","--bundle",job,r.ExecutionID)
+	defer func(){ _=exec.Command(s.runsc,"delete","--force",r.ExecutionID).Run() }()
 	cmd.SysProcAttr=&syscall.SysProcAttr{Setpgid:true}
 	stdout,stderr:=&cappedBuffer{max:256*1024},&cappedBuffer{max:256*1024}
 	cmd.Stdout=stdout; cmd.Stderr=stderr
-	err=cmd.Run(); if timeout.Err()!=nil { _=syscall.Kill(-cmd.Process.Pid,syscall.SIGKILL); return Response{},errors.New("EXECUTION_TIMEOUT") }
+	err=cmd.Run(); if timeout.Err()!=nil { _=exec.Command(s.runsc,"kill",r.ExecutionID,"KILL").Run(); if cmd.Process!=nil{_=syscall.Kill(-cmd.Process.Pid,syscall.SIGKILL)}; _=exec.Command(s.runsc,"delete","--force",r.ExecutionID).Run(); return Response{},errors.New("EXECUTION_TIMEOUT") }
 	exit:=0; if err!=nil { var ee *exec.ExitError; if errors.As(err,&ee){exit=ee.ExitCode()}else{return Response{},errors.New("RUNSC_EXECUTION_FAILED")} }
 	outHash:=sha256.Sum256([]byte(stdout.b.String())); errHash:=sha256.Sum256([]byte(stderr.b.String()))
 	a:=Attestation{ApprovalID:r.ApprovalID,ResourceID:r.ResourceID,ExecutionDigest:r.ExecutionDigest,WorkerID:r.WorkerID,ExecutionID:r.ExecutionID,TenantID:r.TenantID,SourceRevision:r.SourceRevision,SourceBundleSHA256:r.SourceBundleSHA256,ImageDigest:r.ImageDigest,Operation:r.Operation,StartedAt:start.Format(time.RFC3339Nano),FinishedAt:time.Now().UTC().Format(time.RFC3339Nano),ExitCode:exit,StdoutSHA256:hex.EncodeToString(outHash[:]),StderrSHA256:hex.EncodeToString(errHash[:]),SandboxProfile:"agenthub-untrusted-v1",NetworkEgress:false,ReadOnlyRootFilesystem:false,HostMounts:false,Privileged:false,AllCapabilitiesDropped:true}
