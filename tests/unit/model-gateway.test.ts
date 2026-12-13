@@ -53,7 +53,7 @@ test('provider errors do not expose response bodies or credentials', async () =>
 });
 
 test('gateway is absent until provider, endpoint and credentials are configured', () => {
-  assert.equal(createConfiguredModelGateway({}).then ? false : createConfiguredModelGateway({}), null);
+  assert.equal(createConfiguredModelGateway({}), null);
   assert.ok(createConfiguredModelGateway({
     AGENTHUB_MODEL_PROVIDER: 'openai-compatible',
     AGENTHUB_MODEL_BASE_URL: 'https://api.example.test/v1',
