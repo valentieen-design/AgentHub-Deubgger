@@ -158,3 +158,30 @@ test('sandbox rejects oversized attestation bodies', async () => {
   const deps = dependencies(true, async () => new Response('x'.repeat(16_385), { status: 200 }));
   await assert.rejects(executeApprovedSandbox(request, config, deps), /SANDBOX_ATTESTATION_UNREADABLE|SANDBOX_ATTESTATION_TOO_LARGE/);
 });
+
+test('sandbox reconciles a completed remote execution without redispatch', async () => {
+  const status = {
+    executionId: request.executionId,
+    tenantId: request.tenantId,
+    digest: digestSandboxRequest(request, config.imageDigest, config.limits),
+    state: 'completed',
+    response: signed(validAttestation())
+  };
+  const deps = dependencies(true, undefined, async () => new Response(JSON.stringify(status), { status: 200 }));
+  const result = await executeApprovedSandbox(request, config, deps);
+  assert.equal(result.executionId, request.executionId);
+  assert.deepEqual(deps.calls, ['approval', 'status']);
+});
+
+test('sandbox refuses to redispatch an execution still running remotely', async () => {
+  const status = {
+    executionId: request.executionId,
+    tenantId: request.tenantId,
+    digest: digestSandboxRequest(request, config.imageDigest, config.limits),
+    state: 'running',
+    response: null
+  };
+  const deps = dependencies(true, undefined, async () => new Response(JSON.stringify(status), { status: 200 }));
+  await assert.rejects(executeApprovedSandbox(request, config, deps), /SANDBOX_REMOTE_EXECUTION_PENDING_GRANT_CONSUMED/);
+  assert.deepEqual(deps.calls, ['approval', 'status']);
+});
