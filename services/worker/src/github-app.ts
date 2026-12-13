@@ -56,8 +56,8 @@ export async function inspectGitHubRepository(input: {
   installationId: string;
   pinnedRevision: string;
 }): Promise<GitHubRepositorySnapshot> {
-  if (!/^\\d{1,20}$/.test(input.repositoryId)) throw new Error('INVALID_GITHUB_REPOSITORY_ID');
-  if (!/^\\d{1,20}$/.test(input.installationId)) throw new Error('INVALID_GITHUB_INSTALLATION_ID');
+  if (!/^\d{1,20}$/.test(input.repositoryId)) throw new Error('INVALID_GITHUB_REPOSITORY_ID');
+  if (!/^\d{1,20}$/.test(input.installationId)) throw new Error('INVALID_GITHUB_INSTALLATION_ID');
   if (!/^[0-9a-f]{7,40}$/i.test(input.pinnedRevision)) throw new Error('GITHUB_REVISION_MUST_BE_COMMIT_SHA');
 
   const jwt = await appJwt();
@@ -95,6 +95,7 @@ export async function inspectGitHubRepository(input: {
     fileCount: files.length,
     files,
     limitations: [
+      ...(tree.truncated ? ['GitHub reported a truncated recursive tree; inventory may be incomplete.'] : []),
       'Repository tree and metadata were retrieved from the pinned commit.',
       'File contents have not yet been downloaded or analysed.',
       'No repository code was executed.'
