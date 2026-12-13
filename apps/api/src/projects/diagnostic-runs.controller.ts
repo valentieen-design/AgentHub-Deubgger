@@ -315,6 +315,40 @@ export class DiagnosticRunsController {
     });
   }
 
+  @Get(':runId/repository-patches')
+  async repositoryPatchStatus(
+    @Req() request: AuthenticatedRequest,
+    @Param('projectId') projectId: string,
+    @Param('runId') runId: string,
+  ) {
+    const principal = this.principal(request);
+    this.assertUuid(projectId, 'INVALID_PROJECT_ID');
+    this.assertUuid(runId, 'INVALID_RUN_ID');
+    return this.database.withTenant(principal, async (client) => {
+      const run = await client.query(
+        'SELECT id FROM diagnostic_runs WHERE tenant_id=$1 AND project_id=$2 AND id=$3',
+        [principal.tenantId,projectId,runId]
+      );
+      if (!run.rowCount) throw new NotFoundException('DIAGNOSTIC_RUN_NOT_FOUND');
+      const result = await client.query(
+        `SELECT execution_id,state,branch_name,base_commit_sha,resulting_commit_sha,
+                patch_digest,last_error_code,created_at,updated_at
+         FROM repository_patch_executions
+         WHERE tenant_id=$1 AND run_id=$2 LIMIT 1`,
+        [principal.tenantId,runId]
+      );
+      if (!result.rows[0]) throw new NotFoundException('REPOSITORY_PATCH_NOT_FOUND');
+      const events = await client.query(
+        `SELECT from_state,to_state,metadata,occurred_at
+         FROM repository_patch_execution_events
+         WHERE tenant_id=$1 AND execution_id=$2
+         ORDER BY occurred_at ASC,id ASC LIMIT 100`,
+        [principal.tenantId,result.rows[0].execution_id]
+      );
+      return { patch: result.rows[0], transitions: events.rows };
+    });
+  }
+
   @Get('queue')
   async queueSummary(
     @Req() request: AuthenticatedRequest,
