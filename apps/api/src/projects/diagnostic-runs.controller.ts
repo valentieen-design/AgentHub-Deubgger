@@ -58,6 +58,10 @@ export class DiagnosticRunsController {
       throw new BadRequestException('SOURCE_REVISION_REQUIRED');
     }
 
+    if (typeof repositoryConnectionId === 'string' && !/^[0-9a-f]{40}$/i.test(revision as string)) {
+      throw new BadRequestException('GITHUB_RUN_REQUIRES_FULL_COMMIT_SHA');
+    }
+
     return this.database.withTenant(principal, async (client, membership) => {
       if (!['owner', 'admin', 'engineer'].includes(membership.role)) {
         throw new ForbiddenException('DIAGNOSTIC_RUN_CREATE_FORBIDDEN');
