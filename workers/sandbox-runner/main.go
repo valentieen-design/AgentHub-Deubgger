@@ -126,8 +126,6 @@ func copyTree(src,dst string) error {
 func sealRootfs(root string) error {
   return filepath.Walk(root,func(p string,info os.FileInfo,e error)error{if e!=nil{return e}; if info.IsDir(){return os.Chmod(p,0555)}; if info.Mode().IsRegular(){return os.Chmod(p,info.Mode().Perm()&0555|0400)}; return nil})
 }
-type cappedBuffer struct { b strings.Builder; max int }
-func (c *cappedBuffer) Write(p []byte)(int,error){ n:=len(p); room:=c.max-c.b.Len(); if room>0 { if room>n {room=n}; _,_=c.b.Write(p[:room]) }; return n,nil }
 func (s *Server) validate(r Request) error {
 	if !uuidRE.MatchString(r.TenantID)||!uuidRE.MatchString(r.ApprovalID)||!uuidRE.MatchString(r.ExecutionID)||r.WorkerID==""||len(r.WorkerID)>128{return errors.New("IDENTITY_INVALID")}
 	if !revRE.MatchString(r.SourceRevision)||!shaRE.MatchString(r.SourceBundleSHA256)||r.ImageDigest!=s.image||!shaRE.MatchString(strings.TrimPrefix(r.ImageDigest,"sha256:")){return errors.New("PINNED_INPUT_INVALID")}
