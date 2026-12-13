@@ -449,13 +449,14 @@ async function executeSandbox(item: WorkItem): Promise<void> {
       if (current.rows[0]?.state !== 'completed' || current.rows[0]?.attestation_digest !== digest) {
         throw new Error('SANDBOX_DISPATCH_COMPLETION_CONFLICT');
       }
+    } else {
+      await appendEvent(client, item.tenant_id, item.run_id, 'sandbox.execution.completed', {
+        executionId: attestation.executionId,
+        outcome: attestation.exitCode === 0 ? 'passed' : 'failed',
+        exitCode: attestation.exitCode,
+        evidenceDigest: digest,
+      });
     }
-    await appendEvent(client, item.tenant_id, item.run_id, 'sandbox.execution.completed', {
-      executionId: attestation.executionId,
-      outcome: attestation.exitCode === 0 ? 'passed' : 'failed',
-      exitCode: attestation.exitCode,
-      evidenceDigest: digest,
-    });
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
