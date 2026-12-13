@@ -103,8 +103,8 @@ func (s *Server) download(ctx context.Context, raw, expected string, dest string
 }
 func extractTarGz(src,dest string,max int64) error {
 	f,e:=os.Open(src); if e!=nil{return e}; defer f.Close(); gz,e:=gzip.NewReader(f); if e!=nil{return e}; defer gz.Close()
-	tr:=tar.NewReader(gz); var total int64
-	for { h,e:=tr.Next(); if e==io.EOF{break}; if e!=nil{return e}
+	tr:=tar.NewReader(gz); var total int64; entries:=0
+	for { h,e:=tr.Next(); if e==io.EOF{break}; if e!=nil{return e}; entries++; if entries>100000||len(h.Name)>4096{return errors.New("ARCHIVE_ENTRY_LIMIT_EXCEEDED")}
 		name:=filepath.Clean(filepath.FromSlash(h.Name)); if name=="." || filepath.IsAbs(name) || name==".." || strings.HasPrefix(name,".."+string(os.PathSeparator)){return errors.New("ARCHIVE_PATH_REJECTED")}
 		target:=filepath.Join(dest,name); rel,e:=filepath.Rel(dest,target); if e!=nil || rel==".." || strings.HasPrefix(rel,".."+string(os.PathSeparator)){return errors.New("ARCHIVE_PATH_REJECTED")}
 		switch h.Typeflag {
@@ -196,7 +196,7 @@ func (s *Server) run(ctx context.Context,r Request)(Response,error) {
 func (s *Server) handler(w http.ResponseWriter,r *http.Request) {
 	if r.Method!="POST"||r.URL.Path!="/v1/executions"{http.NotFound(w,r);return}
 	auth:=strings.TrimPrefix(r.Header.Get("Authorization"),"Bearer "); if len(auth)!=len(s.token)||subtle.ConstantTimeCompare([]byte(auth),[]byte(s.token))!=1{http.Error(w,"unauthorized",401);return}
-	r.Body=http.MaxBytesReader(w,r.Body,64*1024); defer r.Body.Close(); var req Request; dec:=json.NewDecoder(r.Body); dec.DisallowUnknownFields(); if e:=dec.Decode(&req); e!=nil{http.Error(w,"invalid request",400);return}
+	r.Body=http.MaxBytesReader(w,r.Body,64*1024); defer r.Body.Close(); var req Request; dec:=json.NewDecoder(r.Body); dec.DisallowUnknownFields(); if e:=dec.Decode(&req); e!=nil{http.Error(w,"invalid request",400);return}; var trailing any; if e:=dec.Decode(&trailing);e!=io.EOF{http.Error(w,"trailing request data",400);return}
 	if e:=s.validate(req); e!=nil{http.Error(w,e.Error(),400);return}
 	if r.Header.Get("Idempotency-Key")!=req.ExecutionID{http.Error(w,"idempotency key mismatch",400);return}
 	select { case s.slots<-struct{}{}: defer func(){<-s.slots}(); default: http.Error(w,"runner capacity reached",429); return }
