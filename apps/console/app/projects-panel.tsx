@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useIdentity } from './identity-provider';
+import { ProjectOperations } from './project-operations';
 
 type Project = { id: string; name: string; description: string | null; created_at: string };
 const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4000').replace(/\/$/, '');
@@ -34,6 +35,7 @@ export function ProjectsPanel() {
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [selectedProject, setSelectedProject] = useState<Project | null>(null);
 
   const loadProjects = useCallback(async () => {
     if (!identity.user) return;
@@ -101,7 +103,7 @@ export function ProjectsPanel() {
       </form>}
       {notice && <div className="inline-notice">{notice}</div>}
       {error && <div className="connection-notice error"><b>Request failed</b><p>{error}</p></div>}
-      {loading ? <div className="projects-empty"><span className="loading-mark">◌</span><b>Loading projects…</b></div> : projects.length === 0 ? <div className="projects-empty surface"><div className="empty-project-icon">▦</div><b>No projects in this tenant yet</b><p>Create a project to connect a repository and start an evidence-backed diagnostic run.</p><button className="button-primary" onClick={() => setShowForm(true)}>Create your first project <span>→</span></button></div> : <div className="project-list">{projects.map((project) => <article className="project-row surface" key={project.id}><div className="project-symbol">▦</div><div className="project-main"><b>{project.name}</b><p>{project.description || 'No description provided.'}</p><small>Created {new Date(project.created_at).toLocaleDateString()}</small></div><span className="project-id">{project.id.slice(0, 8)}</span><span className="project-status">ACTIVE</span></article>)}</div>}
+      {loading ? <div className="projects-empty"><span className="loading-mark">◌</span><b>Loading projects…</b></div> : selectedProject ? <ProjectOperations project={selectedProject} onClose={() => setSelectedProject(null)} /> : projects.length === 0 ? <div className="projects-empty surface"><div className="empty-project-icon">▦</div><b>No projects in this tenant yet</b><p>Create a project to connect a repository and start an evidence-backed diagnostic run.</p><button className="button-primary" onClick={() => setShowForm(true)}>Create your first project <span>→</span></button></div> : <div className="project-list">{projects.map((project) => <article className="project-row surface" key={project.id}><div className="project-symbol">▦</div><div className="project-main"><b>{project.name}</b><p>{project.description || 'No description provided.'}</p><small>Created {new Date(project.created_at).toLocaleDateString()}</small></div><span className="project-id">{project.id.slice(0, 8)}</span><span className="project-status">ACTIVE</span><button className="project-open" onClick={() => setSelectedProject(project)}>Open →</button></article>)}</div>}
     </>}
   </section>;
 }
