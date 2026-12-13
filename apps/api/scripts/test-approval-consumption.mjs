@@ -213,6 +213,16 @@ try {
     [patchExecutionId,tenantId,JSON.stringify({attempt:1})]
   );
   assert.equal(patchStart.rows[0].changed,true,'prepared patch must enter applying');
+  const patchUnknown = await pool.query(
+    "SELECT public.transition_repository_patch_execution($1,$2,ARRAY['applying']::text[],'unknown',$3::jsonb) AS changed",
+    [patchExecutionId,tenantId,JSON.stringify({errorCode:'GITHUB_RESPONSE_LOST'})]
+  );
+  assert.equal(patchUnknown.rows[0].changed,true,'uncertain remote patch must enter unknown');
+  const patchRetry = await pool.query(
+    "SELECT public.transition_repository_patch_execution($1,$2,ARRAY['unknown']::text[],'applying',$3::jsonb) AS changed",
+    [patchExecutionId,tenantId,JSON.stringify({attempt:2})]
+  );
+  assert.equal(patchRetry.rows[0].changed,true,'patch retry must resume same immutable execution');
   const patchComplete = await pool.query(
     "SELECT public.transition_repository_patch_execution($1,$2,ARRAY['applying']::text[],'completed',$3::jsonb) AS changed",
     [patchExecutionId,tenantId,JSON.stringify({commitSha:'c'.repeat(40)})]
