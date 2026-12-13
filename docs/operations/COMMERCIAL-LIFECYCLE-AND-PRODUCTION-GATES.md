@@ -30,8 +30,8 @@ The authenticated read-only endpoint is `GET /v1/billing`. It returns the tenant
 The repository has CI coverage for application typechecking, unit tests, PostgreSQL migrations/integration tests, production builds, Terraform validation and runner host script syntax. This is not equivalent to production operation.
 
 Do not enable customer traffic until every applicable gate is evidenced:
-- **Identity:** production OIDC issuer, audience, JWKS rotation, account recovery and MFA policy configured and tested.
-- **Database:** managed PostgreSQL provisioned; TLS enforced; backups and point-in-time recovery tested; migration and rollback procedures rehearsed; least-privilege API, worker and migrator roles verified.
+- **Identity:** production startup now fails closed unless database TLS, exact HTTPS CORS origins, OIDC issuer, audience and HTTPS JWKS URL are configured. Production OIDC issuer, audience, JWKS rotation, account recovery and MFA policy must still be configured and tested.
+- **Database:** managed PostgreSQL provisioned; API, migrator and worker connections require verified TLS in production (`DATABASE_SSL=true`, `WORKER_DATABASE_SSL=true`); backups and point-in-time recovery tested; migration and rollback procedures rehearsed; least-privilege API, worker and migrator roles verified.
 - **Secrets:** production secret manager configured; no credentials in source, build args, logs or client bundles; rotation and revocation tested.
 - **Network:** private database ingress, service egress allowlists, TLS termination, CORS allowlist, rate limits and abuse controls verified.
 - **Execution plane:** dedicated hardened Linux host available; gVisor/runsc installed and version-pinned; AppArmor and seccomp enforced; cgroup v2 limits verified; network isolation and filesystem boundaries adversarially tested; runner daemon authenticated and mutually authenticated to control plane.
@@ -52,3 +52,8 @@ Call `public.record_tenant_metered_usage` only from trusted server-side producer
 - `api_requests`
 
 The function validates the event, deduplicates on `(tenant_id, idempotency_key)`, and atomically increments the UTC calendar-month aggregate. A duplicate returns `recorded=false, reason=DUPLICATE`. Do not use browser-supplied quantities as billable usage.
+
+
+## Production transport guardrails implemented
+
+Production API startup rejects missing database/OIDC/CORS configuration and non-HTTPS identity endpoints. API, migration and worker PostgreSQL pools enable certificate-verified TLS when their production TLS flags are set. The API adds a restrictive CSP and HSTS in production. The Render Blueprint declares these flags, but no Render services have been created or deployed. Edge rate limiting, WAF policy, managed secret storage, live certificate verification and deployment smoke tests remain external deployment tasks.

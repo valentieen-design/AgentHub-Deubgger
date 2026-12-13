@@ -19,6 +19,8 @@ services:
           property: connectionString
       - key: DATABASE_POOL_MAX
         value: "10"
+      - key: DATABASE_SSL
+        value: "true"
       - key: PORT
         value: "4000"
       - key: CORS_ORIGIN
@@ -65,6 +67,8 @@ services:
         value: production
       - key: WORKER_DATABASE_URL
         sync: false
+      - key: WORKER_DATABASE_SSL
+        value: "true"
       - key: WORKER_POLL_INTERVAL_MS
         value: "1000"
       - key: WORKER_LEASE_SECONDS
