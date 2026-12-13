@@ -312,3 +312,36 @@ export async function executeApprovedSandbox(
     throw new SandboxExecutionError('SANDBOX_ATTESTATION_INVALID_GRANT_CONSUMED');
   }
 }
+
+export type SandboxReconciliationResult =
+  | { state: 'not_found' | 'running' | 'unknown' }
+  | { state: 'completed'; attestation: VerifiedSandboxAttestation };
+
+export async function reconcileSandboxExecution(
+  input: SandboxExecutionRequest,
+  config: SandboxExecutorConfig,
+  fetcher: typeof fetch = fetch
+): Promise<SandboxReconciliationResult> {
+  validateRequest(input, config);
+  const executionDigest = digestSandboxRequest(input, config.imageDigest, config.limits);
+  const response = await fetcher(
+    new URL(`/v1/executions/${input.executionId}?tenantId=${encodeURIComponent(input.tenantId)}`, config.endpoint),
+    { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(10_000),
+      headers: { authorization: 'Bearer ' + config.bearerToken } }
+  );
+  if (response.status === 404) return { state: 'not_found' };
+  if (response.status !== 200) throw new SandboxExecutionError('SANDBOX_RECONCILIATION_QUERY_FAILED');
+  const status = JSON.parse(await readBoundedBody(response, 16_384)) as {
+    executionId?: string; tenantId?: string; digest?: string; state?: string; response?: SignedAttestation | null;
+  };
+  if (status.executionId !== input.executionId || status.tenantId !== input.tenantId || status.digest !== executionDigest) {
+    throw new SandboxExecutionError('SANDBOX_RECONCILIATION_BINDING_MISMATCH');
+  }
+  if (status.state === 'running') return { state: 'running' };
+  if (status.state === 'unknown') return { state: 'unknown' };
+  if (status.state !== 'completed' || !status.response?.attestation) {
+    throw new SandboxExecutionError('SANDBOX_RECONCILIATION_STATE_INVALID');
+  }
+  const expected = { ...input, workerId: status.response.attestation.workerId };
+  return { state: 'completed', attestation: verifyAttestation(status.response, expected, executionDigest, config.attestationKey) };
+}
