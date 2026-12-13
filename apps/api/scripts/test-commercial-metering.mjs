@@ -26,6 +26,13 @@ try {
   const subscription = await pool.query('SELECT status,plan_code FROM tenant_subscriptions WHERE tenant_id=$1',[tenantId]);
   assert.equal(subscription.rows[0].status,'complimentary');
   assert.equal(subscription.rows[0].plan_code,'starter');
+  await pool.query("UPDATE tenant_subscriptions SET status='paused' WHERE tenant_id=$1",[tenantId]);
+  const suspended = await pool.query('SELECT status FROM tenant_plan_assignments WHERE tenant_id=$1',[tenantId]);
+  assert.equal(suspended.rows[0].status,'suspended','paused subscription must suspend entitlements');
+  await pool.query("UPDATE tenant_subscriptions SET status='active',plan_code='growth' WHERE tenant_id=$1",[tenantId]);
+  const restored = await pool.query('SELECT status,plan_code FROM tenant_plan_assignments WHERE tenant_id=$1',[tenantId]);
+  assert.equal(restored.rows[0].status,'active');
+  assert.equal(restored.rows[0].plan_code,'growth','subscription plan changes must update scheduler entitlements');
   process.stdout.write('Commercial lifecycle integration passed: default complimentary subscription, idempotent resource metering, atomic period totals and invalid quantity rejection.\\n');
 } finally {
   await pool.query('DELETE FROM tenants WHERE id=$1',[tenantId]).catch(()=>undefined);

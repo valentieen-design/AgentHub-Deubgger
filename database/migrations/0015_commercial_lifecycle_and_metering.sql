@@ -33,6 +33,20 @@ INSERT INTO tenant_subscriptions(tenant_id,plan_code,status)
 SELECT tenant_id,plan_code,'complimentary' FROM tenant_plan_assignments
 ON CONFLICT(tenant_id) DO NOTHING;
 
+-- Keep the scheduler entitlement aligned with the subscription lifecycle.
+CREATE OR REPLACE FUNCTION public.sync_subscription_entitlement()
+RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $sync$
+BEGIN
+  INSERT INTO tenant_plan_assignments(tenant_id,plan_code,status,assigned_at,updated_at)
+  VALUES(NEW.tenant_id,NEW.plan_code,CASE WHEN NEW.status IN ('trialing','active','complimentary') THEN 'active' ELSE 'suspended' END,now(),now())
+  ON CONFLICT(tenant_id) DO UPDATE SET plan_code=EXCLUDED.plan_code,status=EXCLUDED.status,updated_at=now();
+  RETURN NEW;
+END;
+$sync$;
+CREATE TRIGGER tenant_subscription_sync_entitlement
+AFTER INSERT OR UPDATE OF plan_code,status ON tenant_subscriptions
+FOR EACH ROW EXECUTE FUNCTION public.sync_subscription_entitlement();
+
 CREATE TABLE tenant_subscription_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -68,6 +82,7 @@ CREATE TABLE billing_provider_events (
 );
 CREATE INDEX billing_provider_events_pending_idx
   ON billing_provider_events(received_at) WHERE processing_status IN ('received','failed');
+ALTER TABLE billing_provider_events ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE tenant_metered_usage_periods (
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -138,9 +153,9 @@ BEGIN
 
   INSERT INTO tenant_metered_usage_periods(tenant_id,period_start,meter_code,quantity)
   VALUES(p_tenant_id,v_period,p_meter_code,p_quantity)
-  ON CONFLICT(tenant_id,period_start,meter_code) DO UPDATE
+  ON CONFLICT ON CONSTRAINT tenant_metered_usage_periods_pkey DO UPDATE
     SET quantity=tenant_metered_usage_periods.quantity+EXCLUDED.quantity,updated_at=now()
-  RETURNING quantity INTO v_total;
+  RETURNING tenant_metered_usage_periods.quantity INTO v_total;
 
   RETURN QUERY SELECT true,'RECORDED',v_period,v_total;
 END;
