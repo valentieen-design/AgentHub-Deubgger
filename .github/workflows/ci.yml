@@ -30,6 +30,15 @@ jobs:
       DATABASE_URL: postgres://agenthub:agenthub_ci@localhost:5432/agenthub
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+      - name: Build isolated runner daemon
+        working-directory: workers/sandbox-runner
+        run: go build -trimpath -ldflags='-s -w' ./...
+      - name: Test isolated runner daemon
+        working-directory: workers/sandbox-runner
+        run: go test -race ./...
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
