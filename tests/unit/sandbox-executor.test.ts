@@ -131,6 +131,13 @@ test('sandbox does not retry a consumed grant after dispatch failure', async () 
   assert.deepEqual(deps.calls, ['approval', 'dispatch']);
 });
 
+test('sandbox rejects a correctly signed attestation from a different worker', async () => {
+  const mismatched = validAttestation();
+  mismatched.workerId = 'another-worker';
+  const deps = dependencies(true, async () => new Response(JSON.stringify(signed(mismatched)), { status: 200 }));
+  await assert.rejects(executeApprovedSandbox(request, config, deps), /SANDBOX_ATTESTATION_BINDING_MISMATCH/);
+});
+
 test('sandbox rejects artifact hosts outside the configured allowlist', async () => {
   const deps = dependencies();
   await assert.rejects(
