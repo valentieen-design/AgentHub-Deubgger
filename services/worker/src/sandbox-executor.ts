@@ -1,0 +1,225 @@
+import { createHmac, createHash, timingSafeEqual } from 'node:crypto';
+import { consumeApprovalGrant, type ApprovalGrantQuery } from './approval-grants.js';
+
+export type SandboxOperation = 'test' | 'build' | 'lint';
+
+export interface SandboxExecutionRequest {
+  tenantId: string;
+  approvalId: string;
+  resourceId: string;
+  executionId: string;
+  workerId: string;
+  sourceRevision: string;
+  sourceBundleUrl: string;
+  sourceBundleSha256: string;
+  imageDigest: string;
+  operation: SandboxOperation;
+}
+
+export interface SandboxLimits {
+  cpuMillis: number;
+  memoryMiB: number;
+  pids: number;
+  timeoutSeconds: number;
+  diskMiB: number;
+}
+
+export interface SandboxAttestation {
+  executionId: string;
+  tenantId: string;
+  sourceRevision: string;
+  sourceBundleSha256: string;
+  imageDigest: string;
+  operation: SandboxOperation;
+  startedAt: string;
+  finishedAt: string;
+  exitCode: number;
+  stdoutSha256: string;
+  stderrSha256: string;
+  sandboxProfile: 'agenthub-untrusted-v1';
+  networkEgress: false;
+  readOnlyRootFilesystem: true;
+  hostMounts: false;
+  privileged: false;
+  allCapabilitiesDropped: true;
+}
+
+interface SignedAttestation {
+  attestation: SandboxAttestation;
+  signature: string;
+}
+
+export interface SandboxExecutorConfig {
+  endpoint: string;
+  bearerToken: string;
+  attestationKey: string;
+  imageDigest: string;
+  limits: SandboxLimits;
+}
+
+export interface SandboxExecutorDependencies {
+  database: ApprovalGrantQuery;
+  fetcher?: typeof fetch;
+}
+
+export class SandboxExecutionError extends Error {
+  constructor(readonly code: string) {
+    super(code);
+    this.name = 'SandboxExecutionError';
+  }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SHA256 = /^[a-f0-9]{64}$/;
+const IMAGE_DIGEST = /^sha256:[a-f0-9]{64}$/;
+const REVISION = /^[a-f0-9]{40,64}$/i;
+const MAX_TIMEOUT_SECONDS = 900;
+
+function canonical(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+  const object = value as Record<string, unknown>;
+  return '{' + Object.keys(object).sort().map((key) => JSON.stringify(key) + ':' + canonical(object[key])).join(',') + '}';
+}
+
+function validLimits(limits: SandboxLimits): boolean {
+  return Number.isInteger(limits.cpuMillis) && limits.cpuMillis >= 100 && limits.cpuMillis <= 4000
+    && Number.isInteger(limits.memoryMiB) && limits.memoryMiB >= 128 && limits.memoryMiB <= 8192
+    && Number.isInteger(limits.pids) && limits.pids >= 16 && limits.pids <= 512
+    && Number.isInteger(limits.timeoutSeconds) && limits.timeoutSeconds >= 1 && limits.timeoutSeconds <= MAX_TIMEOUT_SECONDS
+    && Number.isInteger(limits.diskMiB) && limits.diskMiB >= 128 && limits.diskMiB <= 4096;
+}
+
+function validateRequest(input: SandboxExecutionRequest, config: SandboxExecutorConfig): void {
+  if (!UUID.test(input.tenantId) || !UUID.test(input.approvalId) || !UUID.test(input.executionId)) {
+    throw new SandboxExecutionError('SANDBOX_INVALID_IDENTITY');
+  }
+  if (!input.workerId || input.workerId.length > 128 || !input.resourceId || input.resourceId.length > 256) {
+    throw new SandboxExecutionError('SANDBOX_INVALID_RESOURCE');
+  }
+  if (!REVISION.test(input.sourceRevision) || !SHA256.test(input.sourceBundleSha256)) {
+    throw new SandboxExecutionError('SANDBOX_SOURCE_NOT_PINNED');
+  }
+  if (!IMAGE_DIGEST.test(input.imageDigest) || input.imageDigest !== config.imageDigest) {
+    throw new SandboxExecutionError('SANDBOX_IMAGE_NOT_PINNED');
+  }
+  if (!['test', 'build', 'lint'].includes(input.operation)) {
+    throw new SandboxExecutionError('SANDBOX_OPERATION_NOT_ALLOWED');
+  }
+  let sourceUrl: URL;
+  try { sourceUrl = new URL(input.sourceBundleUrl); } catch { throw new SandboxExecutionError('SANDBOX_SOURCE_URL_INVALID'); }
+  if (sourceUrl.protocol !== 'https:' || sourceUrl.username || sourceUrl.password) {
+    throw new SandboxExecutionError('SANDBOX_SOURCE_URL_MUST_USE_HTTPS');
+  }
+  let endpoint: URL;
+  try { endpoint = new URL(config.endpoint); } catch { throw new SandboxExecutionError('SANDBOX_ENDPOINT_INVALID'); }
+  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || !config.bearerToken || !config.attestationKey) {
+    throw new SandboxExecutionError('SANDBOX_ENDPOINT_NOT_SECURELY_CONFIGURED');
+  }
+  if (!validLimits(config.limits)) throw new SandboxExecutionError('SANDBOX_RESOURCE_LIMITS_INVALID');
+}
+
+function verifyAttestation(signed: SignedAttestation, expected: SandboxExecutionRequest, key: string): SandboxAttestation {
+  const attestation = signed?.attestation;
+  if (!attestation || typeof signed.signature !== 'string' || !/^[a-f0-9]{64}$/i.test(signed.signature)) {
+    throw new SandboxExecutionError('SANDBOX_ATTESTATION_MISSING');
+  }
+  const expectedSignature = createHmac('sha256', key).update(canonical(attestation)).digest();
+  const suppliedSignature = Buffer.from(signed.signature, 'hex');
+  if (suppliedSignature.length !== expectedSignature.length || !timingSafeEqual(expectedSignature, suppliedSignature)) {
+    throw new SandboxExecutionError('SANDBOX_ATTESTATION_SIGNATURE_INVALID');
+  }
+  if (attestation.executionId !== expected.executionId || attestation.tenantId !== expected.tenantId
+    || attestation.sourceRevision !== expected.sourceRevision
+    || attestation.sourceBundleSha256 !== expected.sourceBundleSha256
+    || attestation.imageDigest !== expected.imageDigest || attestation.operation !== expected.operation) {
+    throw new SandboxExecutionError('SANDBOX_ATTESTATION_BINDING_MISMATCH');
+  }
+  if (attestation.sandboxProfile !== 'agenthub-untrusted-v1' || attestation.networkEgress !== false
+    || attestation.readOnlyRootFilesystem !== true || attestation.hostMounts !== false
+    || attestation.privileged !== false || attestation.allCapabilitiesDropped !== true) {
+    throw new SandboxExecutionError('SANDBOX_ISOLATION_REQUIREMENTS_NOT_MET');
+  }
+  const start = Date.parse(attestation.startedAt);
+  const finish = Date.parse(attestation.finishedAt);
+  if (!Number.isFinite(start) || !Number.isFinite(finish) || finish < start
+    || finish - start > 15 * 60 * 1000 || !Number.isInteger(attestation.exitCode)
+    || !SHA256.test(attestation.stdoutSha256) || !SHA256.test(attestation.stderrSha256)) {
+    throw new SandboxExecutionError('SANDBOX_ATTESTATION_FIELDS_INVALID');
+  }
+  return attestation;
+}
+
+export function digestSandboxRequest(input: SandboxExecutionRequest, imageDigest: string, limits: SandboxLimits): string {
+  return createHash('sha256').update(canonical({
+    tenantId: input.tenantId,
+    approvalId: input.approvalId,
+    resourceId: input.resourceId,
+    executionId: input.executionId,
+    sourceRevision: input.sourceRevision,
+    sourceBundleUrl: input.sourceBundleUrl,
+    sourceBundleSha256: input.sourceBundleSha256,
+    imageDigest,
+    operation: input.operation,
+    limits
+  })).digest('hex');
+}
+
+/**
+ * Consumes the human approval before dispatch. Any configuration, network or
+ * attestation failure stops the action. The consumed grant is intentionally
+ * not recycled; operators must request a fresh approval for a retry.
+ */
+export async function executeApprovedSandbox(
+  input: SandboxExecutionRequest,
+  config: SandboxExecutorConfig,
+  dependencies: SandboxExecutorDependencies
+): Promise<SandboxAttestation> {
+  validateRequest(input, config);
+  const executionDigest = digestSandboxRequest(input, config.imageDigest, config.limits);
+  const consumed = await consumeApprovalGrant(dependencies.database, {
+    tenantId: input.tenantId,
+    approvalId: input.approvalId,
+    action: 'sandbox_execute',
+    resourceId: input.resourceId,
+    executionId: input.executionId,
+    executionDigest,
+    workerId: input.workerId
+  });
+  if (!consumed) throw new SandboxExecutionError('SANDBOX_APPROVAL_DENIED');
+
+  const fetcher = dependencies.fetcher ?? fetch;
+  let response: Response;
+  try {
+    response = await fetcher(new URL('/v1/executions', config.endpoint), {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout((config.limits.timeoutSeconds + 30) * 1000),
+      headers: {
+        authorization: 'Bearer ' + config.bearerToken,
+        'content-type': 'application/json',
+        'idempotency-key': input.executionId
+      },
+      body: JSON.stringify({
+        ...input,
+        executionDigest,
+        limits: config.limits,
+        isolation: {
+          profile: 'agenthub-untrusted-v1',
+          networkEgress: false,
+          readOnlyRootFilesystem: true,
+          hostMounts: false,
+          privileged: false,
+          allCapabilitiesDropped: true
+        }
+      })
+    });
+  } catch {
+    throw new SandboxExecutionError('SANDBOX_DISPATCH_FAILED_GRANT_CONSUMED');
+  }
+  if (!response.ok) throw new SandboxExecutionError('SANDBOX_DISPATCH_REJECTED_GRANT_CONSUMED');
+  let signed: SignedAttestation;
+  try { signed = await response.json() as SignedAttestation; }
+  catch { throw new SandboxExecutionError('SANDBOX_ATTESTATION_UNREADABLE'); }
+  return verifyAttestation(signed, input, config.attestationKey);
+}
