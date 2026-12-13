@@ -110,7 +110,7 @@ export default function Home() {
             <div className="heading-actions"><button className="button-secondary" onClick={() => setActive('operations')}>View operations <span>↗</span></button><button className="button-primary" onClick={() => setShowSetup(true)}><span>＋</span> Start setup</button></div>
           </div>
 
-          {active === 'projects' ? <ProjectsPanel /> : active === 'operations' || active === 'governance' ? <ControlPanel mode={active} /> : active === 'overview' ? <>
+          {active === 'projects' ? <ProjectsPanel /> : active === 'operations' || active === 'governance' || active === 'evidence' ? <ControlPanel mode={active} /> : active === 'overview' ? <>
             <section className="hero-card">
               <div className="hero-orbit orbit-one" /><div className="hero-orbit orbit-two" /><div className="hero-content">
                 <div className="hero-tag"><span className="pulse-dot" /> PLATFORM FOUNDATION</div>
