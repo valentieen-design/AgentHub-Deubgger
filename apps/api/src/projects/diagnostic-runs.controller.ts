@@ -257,14 +257,14 @@ export class DiagnosticRunsController {
       if (run.status !== 'succeeded' || typeof run.source_revision !== 'string'
         || !/^[a-f0-9]{40}$/i.test(run.source_revision)) throw new ConflictException('PATCH_REQUIRES_SUCCESSFUL_PINNED_DIAGNOSTIC_RUN');
       const connectionResult = await client.query(
-        `SELECT id, external_repo_id, credential_reference FROM repository_connections
+        `SELECT id, provider, external_repo_id, credential_reference FROM repository_connections
          WHERE tenant_id=$1 AND project_id=$2 AND id=$3`,
         [principal.tenantId, projectId, input.repositoryConnectionId]
       );
       const connection = connectionResult.rows[0];
       if (!connection) throw new NotFoundException('REPOSITORY_CONNECTION_NOT_FOUND');
       const installationId = /^github-app-installation:\/\/(\d{1,20})$/.exec(connection.credential_reference)?.[1];
-      if (!installationId || !/^\d{1,20}$/.test(connection.external_repo_id)) throw new ConflictException('GITHUB_APP_INSTALLATION_REQUIRED');
+      if (connection.provider !== 'github' || !installationId || !/^\d{1,20}$/.test(connection.external_repo_id)) throw new ConflictException('GITHUB_APP_INSTALLATION_REQUIRED');
       const canonical = JSON.stringify({
         tenantId: principal.tenantId, approvalId: input.approvalId, repositoryConnectionId: input.repositoryConnectionId,
         baseCommitSha: run.source_revision, files
