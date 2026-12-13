@@ -27,7 +27,8 @@ export function inspectRuntimeSecurityPatterns(files: RuntimeSource[]) {
   }
   const evidence = {
     adapter: 'static-runtime-security-patterns',
-    dimension: 'D7',
+    dimensionMappingVersion: 'agenthub-12d-v1',
+    dimension: 'D12',
     check: 'unsafe_runtime_and_injection_patterns',
     outcome: findings.some(item => item.severity === 'error') ? 'failed' : findings.length ? 'warning' : files.length ? 'passed' : 'not_applicable',
     filesScanned: files.length,
