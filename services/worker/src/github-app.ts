@@ -24,8 +24,10 @@ async function appJwt(): Promise<string> {
     .sign(signingKey);
 }
 
-async function github<T>(path: string, token: string): Promise<T> {
+async function github<T>(path: string, token: string, method: 'GET' | 'POST' = 'GET'): Promise<T> {
   const response = await fetch(`${API}${path}`, {
+    method,
+    ...(method === 'POST' ? { body: '{}' } : {}),
     headers: {
       accept: 'application/vnd.github+json',
       authorization: `Bearer ${token}`,
@@ -61,7 +63,8 @@ export async function inspectGitHubRepository(input: {
   const jwt = await appJwt();
   const installation = await github<{ token: string }>(
     `/app/installations/${input.installationId}/access_tokens`,
-    jwt
+    jwt,
+    'POST'
   );
   const token = installation.token;
   const repo = await github<{ id: number; full_name: string; default_branch: string }>(
