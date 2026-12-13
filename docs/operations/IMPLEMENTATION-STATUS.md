@@ -12,6 +12,7 @@
 - PostgreSQL row-level security policies for tenant-owned records.
 - Typed run-event and diagnostic contracts.
 - Sixteen specialist role definitions exposed through an authenticated tenant agent-catalog API and a responsive console directory. The UI explicitly marks each role as defined/not connected; these are not executing agents.
+- Provider-neutral model gateway foundation with bounded message/context/token validation and an OpenAI-compatible chat-completions adapter. Provider URLs require HTTPS except loopback development, API keys remain server-side, provider error bodies are suppressed, and the adapter has unit coverage. It is not yet wired into agent orchestration or the console.
 - D1–D12 capability registry contract; only D1 repository inventory, D2 TypeScript/JavaScript syntax parsing and D3 root package-manifest inspection have initial worker adapters. D4–D12 remain unimplemented and all dimensions require broader conformance tests.
 - Workflow run state machine.
 - PostgreSQL-backed durable work queue with tenant-scoped jobs, atomic `FOR UPDATE SKIP LOCKED` claims, bounded leases, lease renewal, lease-token completion, retry scheduling, cancellation and dead-letter handling. Diagnostic run creation enqueues its work item in the same database transaction.
@@ -37,7 +38,7 @@
 - Live console authentication against a configured OIDC provider and API-backed project, repository and diagnostic workflow are implemented as a first vertical slice; actual IdP configuration, tenant/user provisioning, GitHub App setup and end-to-end sign-in/worker tests remain outstanding. Global run queue, evidence vault, agent/workflow screens are not yet API-connected.
 - GitHub/GitLab OAuth, repository installation, webhook signature verification and repository sync.
 - Horizontal worker pool orchestration, isolated sandbox execution, worker attestation and process/container-level resource enforcement. The current worker is a single-process D1 metadata adapter, not an untrusted-code sandbox.
-- Model gateway, model-provider integrations and actual autonomous agent execution.
+- Live model-provider credentials/calls, model gateway integration with the supervisor/agent lifecycle, tool mediation and actual autonomous agent execution. The current adapter is a tested isolated foundation only.
 - Real language/runtime debugger adapters and sandbox provisioning.
 - APEX modality execution engines and MAML integration. The exact MAML source specification is still required before its internals can be implemented accurately.
 - External object storage for large evidence, signed worker events and streaming/event transport. Current diagnostic evidence is stored as small PostgreSQL-backed event payloads with SHA-256 digests. Approval records are not yet consumed by worker mutation paths.
