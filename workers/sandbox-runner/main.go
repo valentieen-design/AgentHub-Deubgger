@@ -49,7 +49,7 @@ type Attestation struct {
 	HostMounts bool `json:"hostMounts"`; Privileged bool `json:"privileged"`; AllCapabilitiesDropped bool `json:"allCapabilitiesDropped"`
 }
 type Response struct { Attestation Attestation `json:"attestation"`; Signature string `json:"signature"` }
-type Record struct { Digest string `json:"digest"`; State string `json:"state"`; Response *Response `json:"response,omitempty"`; UpdatedAt string `json:"updatedAt"` }
+type Record struct { TenantID string `json:"tenantId"`; Digest string `json:"digest"`; State string `json:"state"`; Response *Response `json:"response,omitempty"`; UpdatedAt string `json:"updatedAt"` }
 type Server struct { token, key, image, rootfs, rootfsHash, state, runsc string; hosts map[string]bool; maxBundle int64; mu sync.Mutex; records map[string]Record; slots chan struct{} }
 
 var shaRE=regexp.MustCompile(`^[a-f0-9]{64}$`)
@@ -202,7 +202,7 @@ func (s *Server) handler(w http.ResponseWriter,r *http.Request) {
 	select { case s.slots<-struct{}{}: defer func(){<-s.slots}(); default: http.Error(w,"runner capacity reached",429); return }
 	var raw any; b,_:=json.Marshal(req); _=json.Unmarshal(b,&raw); _ = raw; dg:=requestDigest(req); if req.ExecutionDigest==""||req.ExecutionDigest!=dg{http.Error(w,"execution digest mismatch",409);return}
 	s.mu.Lock(); if old,ok:=s.records[req.ExecutionID]; ok { s.mu.Unlock(); if old.Digest!=dg{http.Error(w,"idempotency conflict",409);return}; if old.State=="completed"&&old.Response!=nil{w.Header().Set("Content-Type","application/json"); _=json.NewEncoder(w).Encode(old.Response);return}; http.Error(w,"execution outcome unknown; reconciliation required",409);return }
-	rec:=Record{Digest:dg,State:"running",UpdatedAt:time.Now().UTC().Format(time.RFC3339Nano)}; if e:=s.persist(req.ExecutionID,rec); e!=nil{s.mu.Unlock();http.Error(w,"state persistence failed",500);return}; s.records[req.ExecutionID]=rec; s.mu.Unlock()
+	rec:=Record{TenantID:req.TenantID,Digest:dg,State:"running",UpdatedAt:time.Now().UTC().Format(time.RFC3339Nano)}; if e:=s.persist(req.ExecutionID,rec); e!=nil{s.mu.Unlock();http.Error(w,"state persistence failed",500);return}; s.records[req.ExecutionID]=rec; s.mu.Unlock()
 	resp,e:=s.run(r.Context(),req)
 	s.mu.Lock(); defer s.mu.Unlock()
 	if e!=nil{rec.State="unknown";rec.UpdatedAt=time.Now().UTC().Format(time.RFC3339Nano); _=s.persist(req.ExecutionID,rec); s.records[req.ExecutionID]=rec;http.Error(w,"execution failed; outcome recorded unknown",502);return}
