@@ -47,16 +47,24 @@ try {
     'END $$'
   ].join('\n'));
   await pool.query('GRANT EXECUTE ON FUNCTION public.consume_governance_approval(uuid, uuid, text, text, uuid, text, text) TO agenthub_worker');
+  await pool.query('GRANT SELECT, UPDATE ON sandbox_execution_dispatches TO agenthub_worker');
+  await pool.query('GRANT INSERT ON sandbox_execution_dispatch_events TO agenthub_worker');
+  await pool.query('GRANT USAGE, SELECT ON SEQUENCE sandbox_execution_dispatch_events_id_seq TO agenthub_worker');
+  await pool.query('GRANT EXECUTE ON FUNCTION public.transition_sandbox_dispatch(uuid, uuid, text[], text, jsonb) TO agenthub_worker');
 
   const permissions = await pool.query([
     'SELECT',
     "  has_function_privilege('agenthub_worker', 'public.consume_governance_approval(uuid,uuid,text,text,uuid,text,text)', 'EXECUTE') AS can_consume,",
     "  has_table_privilege('agenthub_worker', 'public.governance_approvals', 'SELECT') AS can_read_approvals,",
-    "  has_table_privilege('agenthub_worker', 'public.governance_approvals', 'UPDATE') AS can_update_approvals"
+    "  has_table_privilege('agenthub_worker', 'public.governance_approvals', 'UPDATE') AS can_update_approvals,",
+    "  has_table_privilege('agenthub_worker', 'public.sandbox_execution_dispatches', 'UPDATE') AS can_update_dispatches,",
+    "  has_function_privilege('agenthub_worker', 'public.transition_sandbox_dispatch(uuid,uuid,text[],text,jsonb)', 'EXECUTE') AS can_transition_dispatch"
   ].join('\n'));
   assert.equal(permissions.rows[0].can_consume, true, 'worker must execute the narrow approval function');
   assert.equal(permissions.rows[0].can_read_approvals, false, 'worker must not read approval rows directly');
   assert.equal(permissions.rows[0].can_update_approvals, false, 'worker must not update approval rows directly');
+  assert.equal(permissions.rows[0].can_update_dispatches, true, 'worker must update only its dispatch ledger');
+  assert.equal(permissions.rows[0].can_transition_dispatch, true, 'worker must use the constrained dispatch transition function');
 
   await pool.query('INSERT INTO tenants (id, name) VALUES ($1, $2), ($3, $4)', [
     tenantId, 'Approval integration tenant', otherTenantId, 'Other tenant'
@@ -64,6 +72,25 @@ try {
   await pool.query('INSERT INTO projects (id, tenant_id, name) VALUES ($1, $2, $3), ($4, $5, $6)', [
     projectId, tenantId, 'Tenant A project', otherProjectId, otherTenantId, 'Tenant B project'
   ]);
+  const dispatchRunId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const dispatchExecutionId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const dispatchWorkItemId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const dispatchApprovalId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  await pool.query(
+    "INSERT INTO diagnostic_runs (id, tenant_id, project_id, source_revision, status, policy_version) VALUES ($1,$2,$3,$4,'succeeded','integration-v1')",
+    [dispatchRunId, tenantId, projectId, 'a'.repeat(40)]
+  );
+  const dispatchIntent = { executionId: dispatchExecutionId, operation: 'test', sourceRevision: 'a'.repeat(40), sourceBundleSha256: 'b'.repeat(64) };
+  await pool.query(
+    `INSERT INTO sandbox_execution_dispatches
+      (execution_id, tenant_id, run_id, work_item_id, approval_id, resource_id, immutable_intent)
+     VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+    [dispatchExecutionId, tenantId, dispatchRunId, dispatchWorkItemId, dispatchApprovalId, 'run:' + dispatchRunId, JSON.stringify(dispatchIntent)]
+  );
+  await pool.query(
+    "INSERT INTO sandbox_execution_dispatch_events (execution_id, tenant_id, from_state, to_state, metadata) VALUES ($1,$2,NULL,'prepared','{}'::jsonb)",
+    [dispatchExecutionId, tenantId]
+  );
   await pool.query([
     'DO $$ BEGIN',
     "  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'agenthub_tenant_rls_test') THEN",
@@ -73,6 +100,7 @@ try {
   ].join('\n'));
   await pool.query('GRANT USAGE ON SCHEMA public TO agenthub_tenant_rls_test');
   await pool.query('GRANT SELECT ON projects TO agenthub_tenant_rls_test');
+  await pool.query('GRANT SELECT ON sandbox_execution_dispatches TO agenthub_tenant_rls_test');
 
   const rlsClient = await pool.connect();
   try {
@@ -85,6 +113,11 @@ try {
     await rlsClient.query("SELECT set_config('app.tenant_id', $1, false)", [otherTenantId]);
     const tenantB = await rlsClient.query('SELECT id FROM projects ORDER BY id');
     assert.deepEqual(tenantB.rows.map((row) => row.id), [otherProjectId], 'RLS tenant context must switch visible tenant');
+    const tenantBDispatches = await rlsClient.query('SELECT execution_id FROM sandbox_execution_dispatches');
+    assert.equal(tenantBDispatches.rowCount, 0, 'dispatch ledger RLS must hide another tenant');
+    await rlsClient.query("SELECT set_config('app.tenant_id', $1, false)", [tenantId]);
+    const tenantADispatches = await rlsClient.query('SELECT execution_id FROM sandbox_execution_dispatches');
+    assert.deepEqual(tenantADispatches.rows.map((row) => row.execution_id), [dispatchExecutionId], 'dispatch ledger RLS must expose only the active tenant');
   } finally {
     await rlsClient.query('RESET ROLE');
     rlsClient.release();
@@ -93,6 +126,41 @@ try {
   await pool.query('INSERT INTO users (id, external_subject) VALUES ($1, $2), ($3, $4)', [
     requesterId, 'integration-requester', approverId, 'integration-approver'
   ]);
+
+  const dispatchStart = await pool.query(
+    "SELECT public.transition_sandbox_dispatch($1,$2,ARRAY['prepared']::text[],'dispatching',$3::jsonb) AS changed",
+    [dispatchExecutionId, tenantId, JSON.stringify({ attempt: 1 })]
+  );
+  assert.equal(dispatchStart.rows[0].changed, true, 'prepared dispatch must enter dispatching');
+  const dispatchUnknown = await pool.query(
+    "SELECT public.transition_sandbox_dispatch($1,$2,ARRAY['dispatching']::text[],'unknown',$3::jsonb) AS changed",
+    [dispatchExecutionId, tenantId, JSON.stringify({ errorCode: 'NETWORK_RESPONSE_LOST' })]
+  );
+  assert.equal(dispatchUnknown.rows[0].changed, true, 'lost response must remain reconcilable as unknown');
+  const dispatchRetry = await pool.query(
+    "SELECT public.transition_sandbox_dispatch($1,$2,ARRAY['unknown']::text[],'dispatching',$3::jsonb) AS changed",
+    [dispatchExecutionId, tenantId, JSON.stringify({ attempt: 2 })]
+  );
+  assert.equal(dispatchRetry.rows[0].changed, true, 'retry must resume the same execution');
+  const dispatchComplete = await pool.query(
+    "SELECT public.transition_sandbox_dispatch($1,$2,ARRAY['dispatching']::text[],'completed',$3::jsonb) AS changed",
+    [dispatchExecutionId, tenantId, JSON.stringify({ attestationDigest: 'f'.repeat(64) })]
+  );
+  assert.equal(dispatchComplete.rows[0].changed, true, 'verified attestation must complete dispatch');
+  const dispatchReplay = await pool.query(
+    "SELECT public.transition_sandbox_dispatch($1,$2,ARRAY['dispatching']::text[],'completed',$3::jsonb) AS changed",
+    [dispatchExecutionId, tenantId, JSON.stringify({ attestationDigest: 'f'.repeat(64) })]
+  );
+  assert.equal(dispatchReplay.rows[0].changed, false, 'completed dispatch must not be completed twice');
+  const dispatchState = await pool.query(
+    "SELECT state, dispatch_attempts, attestation_digest FROM sandbox_execution_dispatches WHERE execution_id = $1",
+    [dispatchExecutionId]
+  );
+  assert.deepEqual(dispatchState.rows[0], { state: 'completed', dispatch_attempts: 2, attestation_digest: 'f'.repeat(64) });
+  await assert.rejects(
+    pool.query("UPDATE sandbox_execution_dispatches SET immutable_intent = '{}'::jsonb WHERE execution_id = $1", [dispatchExecutionId]),
+    /SANDBOX_DISPATCH_INTENT_IMMUTABLE/
+  );
 
   const raceApproval = await createApproval('approved', new Date(Date.now() + 60_000));
   const raceResults = await Promise.all([
@@ -129,7 +197,7 @@ try {
   const wrongDigest = await createApproval('approved', new Date(Date.now() + 60_000));
   assert.equal(await consume(wrongDigest, { executionDigest: 'not-a-sha256-digest' }), false, 'invalid execution digest must be denied');
 
-  process.stdout.write('PostgreSQL integration checks passed: tenant RLS isolation, fail-closed missing tenant context, approval concurrency, one-time use, expiry, decision state, action/resource/digest binding, audit event and worker grants.\\n');
+  process.stdout.write('PostgreSQL integration checks passed: tenant RLS isolation, dispatch ledger isolation, immutable dispatch intent, retry/reconciliation transitions, terminal idempotency, approval concurrency, one-time use, expiry, decision state, action/resource/digest binding, audit event and worker grants.\\n');
 } finally {
   await pool.query('DELETE FROM tenants WHERE id = $1 OR id = $2', [tenantId, otherTenantId]).catch(() => undefined);
   await pool.end();
