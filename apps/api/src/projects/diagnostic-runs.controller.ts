@@ -176,6 +176,19 @@ export class DiagnosticRunsController {
       );
       if (!inserted.rowCount) throw new ConflictException('SANDBOX_EXECUTION_ALREADY_QUEUED_FOR_RUN');
       await client.query(
+        `INSERT INTO sandbox_execution_dispatches
+          (execution_id, tenant_id, run_id, work_item_id, approval_id, resource_id, immutable_intent)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+        [executionId, principal.tenantId, runId, inserted.rows[0].id, input.approvalId,
+          resourceId, JSON.stringify(payload)],
+      );
+      await client.query(
+        `INSERT INTO sandbox_execution_dispatch_events
+          (execution_id, tenant_id, from_state, to_state, metadata)
+         VALUES ($1, $2, NULL, 'prepared', $3::jsonb)`,
+        [executionId, principal.tenantId, JSON.stringify({ workItemId: inserted.rows[0].id })],
+      );
+      await client.query(
         `INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, decision, details)
          VALUES ($1, $2, 'sandbox.execution.requested', 'diagnostic_run', $3, 'queued', $4::jsonb)`,
         [principal.tenantId, membership.userId, runId, JSON.stringify({
