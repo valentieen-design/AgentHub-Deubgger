@@ -23,7 +23,7 @@ The Blueprint uses `sync: false` for secrets. Enter those values through Render'
 
 ## Migration and startup
 
-The API service has a pre-deploy migration command. Review the migration plan and take a database backup before the first production migration. Verify the migration ledger and checksums after deploy. The worker must not start until its restricted role has been provisioned and tested.
+The API service has a pre-deploy migration command. Review the migration plan and take a database backup before the first production migration. Verify the migration ledger and checksums after deploy. Migration 0007 adds exact serialized evidence payloads and SHA-256 digests; ensure it runs before deploying the worker build that writes these columns. The worker must not start until its restricted role has been provisioned and tested.
 
 ## Acceptance gates
 
@@ -46,4 +46,17 @@ Do not declare production ready until all gates are evidenced:
 - OIDC issuer/client details, GitHub App credentials, worker database role password and model-provider credentials must be configured by the owner in the relevant secret stores.
 - The current execution plane is not an isolated sandbox. It inventories repository metadata and parses bounded source files; it does not execute untrusted code.
 - Worker approval-grant consumption is not implemented. Governance approval records must not be treated as authorization to mutate repositories or deploy.
-- D4–D12, APEX modality runners, MAML integration, external evidence object storage, cryptographic evidence signing, live end-to-end tests, load tests and disaster-recovery acceptance remain open.
+- D9–D12, sandbox execution, approval-grant consumption, APEX modality runners, MAML integration, external evidence object storage, cryptographic evidence signing, streaming, live end-to-end tests, load tests and disaster-recovery acceptance remain open. D4–D8 are implemented as bounded static diagnostics and have passed the repository CI typecheck, unit-test and build workflow; they are not substitutes for dynamic security or accessibility testing.
+
+
+## Repository-side diagnostic coverage
+The current worker executes bounded static checks against the pinned Git commit:
+- **D4:** common exposed-secret patterns; raw values are excluded from findings.
+- **D5:** package-manager pin and lockfile consistency.
+- **D6:** GitHub Actions and Dockerfile hardening heuristics.
+- **D7:** selected runtime security and injection patterns.
+- **D8:** JSX accessibility semantics using the TypeScript AST.
+
+These checks are advisory where indicated and include explicit limitations in their evidence. They do not run project code, install dependencies, contact registries or replace dedicated scanners and browser/assistive-technology testing.
+
+Evidence payload retrieval verifies the SHA-256 digest of the exact stored serialized payload. This detects accidental or partial payload corruption relative to the separately stored digest. It is not a cryptographic signature, external attestation or protection against an attacker able to alter both payload and digest in the database.
