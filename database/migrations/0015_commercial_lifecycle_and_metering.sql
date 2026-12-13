@@ -145,8 +145,8 @@ BEGIN
   ) ON CONFLICT(tenant_id,idempotency_key) DO NOTHING;
 
   IF NOT FOUND THEN
-    SELECT quantity INTO v_total FROM tenant_metered_usage_periods
-    WHERE tenant_id=p_tenant_id AND period_start=v_period AND meter_code=p_meter_code;
+    SELECT usage_period.quantity INTO v_total FROM tenant_metered_usage_periods AS usage_period
+    WHERE usage_period.tenant_id=p_tenant_id AND usage_period.period_start=v_period AND usage_period.meter_code=p_meter_code;
     RETURN QUERY SELECT false,'DUPLICATE',v_period,COALESCE(v_total,0);
     RETURN;
   END IF;
