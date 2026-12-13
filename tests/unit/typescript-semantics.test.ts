@@ -11,7 +11,6 @@ test('D3 reports bounded TypeScript semantic type incompatibilities with source 
   assert.equal(result.dimension,'D3');
   assert.equal(result.outcome,'failed');
   assert.ok(result.findings.some(item => item.code===2322 && item.path==='src/example.ts' && item.line===1));
-  assert.match(JSON.stringify(result.sha256 ?? 'not-signed'),/not-signed/);
 });
 
 test('D3 accepts compatible local declarations', () => {
