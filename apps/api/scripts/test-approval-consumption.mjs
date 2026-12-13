@@ -51,6 +51,10 @@ try {
   await pool.query('GRANT INSERT ON sandbox_execution_dispatch_events TO agenthub_worker');
   await pool.query('GRANT USAGE, SELECT ON SEQUENCE sandbox_execution_dispatch_events_id_seq TO agenthub_worker');
   await pool.query('GRANT EXECUTE ON FUNCTION public.transition_sandbox_dispatch(uuid, uuid, text[], text, jsonb) TO agenthub_worker');
+  await pool.query('GRANT SELECT, UPDATE ON repository_patch_executions TO agenthub_worker');
+  await pool.query('GRANT INSERT ON repository_patch_execution_events TO agenthub_worker');
+  await pool.query('GRANT USAGE, SELECT ON SEQUENCE repository_patch_execution_events_id_seq TO agenthub_worker');
+  await pool.query('GRANT EXECUTE ON FUNCTION public.transition_repository_patch_execution(uuid, uuid, text[], text, jsonb) TO agenthub_worker');
 
   const permissions = await pool.query([
     'SELECT',
@@ -65,6 +69,16 @@ try {
   assert.equal(permissions.rows[0].can_update_approvals, false, 'worker must not update approval rows directly');
   assert.equal(permissions.rows[0].can_update_dispatches, true, 'worker must update only its dispatch ledger');
   assert.equal(permissions.rows[0].can_transition_dispatch, true, 'worker must use the constrained dispatch transition function');
+  const patchPermissions = await pool.query([
+    'SELECT',
+    "  has_table_privilege('agenthub_worker','public.repository_patch_executions','UPDATE') AS can_update_patch_ledger,",
+    "  has_table_privilege('agenthub_worker','public.repository_patch_execution_events','INSERT') AS can_append_patch_events,",
+    "  has_function_privilege('agenthub_worker','public.transition_repository_patch_execution(uuid,uuid,text[],text,jsonb)','EXECUTE') AS can_transition_patch"
+  ].join('\\n'));
+  assert.equal(patchPermissions.rows[0].can_update_patch_ledger, true);
+  assert.equal(patchPermissions.rows[0].can_append_patch_events, true);
+  assert.equal(patchPermissions.rows[0].can_transition_patch, true);
+  assert.equal(await pool.query("SELECT has_table_privilege('agenthub_worker','public.governance_approvals','SELECT') AS allowed").then(r => r.rows[0].allowed), false);
 
   await pool.query('INSERT INTO tenants (id, name) VALUES ($1, $2), ($3, $4)', [
     tenantId, 'Approval integration tenant', otherTenantId, 'Other tenant'
