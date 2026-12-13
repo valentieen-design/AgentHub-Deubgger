@@ -4,6 +4,7 @@ import (
   "archive/tar"
   "compress/gzip"
   "os"
+  "net/http/httptest"
   "path/filepath"
   "testing"
 )
@@ -71,4 +72,22 @@ func TestRunnerValidationRejectsWeakIsolationAndOversizedHostLimits(t *testing.T
   if e:=server.validate(req);e==nil{t.Fatal("weak isolation profile accepted")}
   req.Isolation.NetworkEgress=false;req.Limits.MemoryMiB=8192
   if e:=server.validate(req);e==nil{t.Fatal("unbounded memory limit accepted")}
+}
+
+func TestExecutionStatusEndpointIsTenantScoped(t *testing.T) {
+  const executionID="44444444-4444-4444-8444-444444444444"
+  const tenantID="11111111-1111-4111-8111-111111111111"
+  s:=Server{token:"runner-test-token-at-least-32-bytes",records:map[string]Record{
+    executionID:{TenantID:tenantID,Digest:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",State:"unknown"},
+  }}
+  req:=httptest.NewRequest("GET","/v1/executions/"+executionID+"?tenantId="+tenantID,nil)
+  req.Header.Set("Authorization","Bearer "+s.token)
+  res:=httptest.NewRecorder();s.handler(res,req)
+  if res.Code!=200{t.Fatalf("expected 200, got %d: %s",res.Code,res.Body.String())}
+  var body map[string]any;if e:=json.Unmarshal(res.Body.Bytes(),&body);e!=nil{t.Fatal(e)}
+  if body["state"]!="unknown"||body["tenantId"]!=tenantID{t.Fatalf("unexpected status response: %#v",body)}
+  req=httptest.NewRequest("GET","/v1/executions/"+executionID+"?tenantId=22222222-2222-4222-8222-222222222222",nil)
+  req.Header.Set("Authorization","Bearer "+s.token)
+  res=httptest.NewRecorder();s.handler(res,req)
+  if res.Code!=404{t.Fatalf("cross-tenant status leaked: %d",res.Code)}
 }
