@@ -3,11 +3,13 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Headers,
   NotFoundException,
   Param,
   Post,
   Req,
   Body,
+  Sse,
   UseGuards,
 } from '@nestjs/common';
 import { OidcAuthGuard } from '../auth/oidc-auth.guard';
@@ -15,6 +17,7 @@ import { AuthenticatedRequest } from '../auth/auth.types';
 import { DatabaseService } from '../database/database.service';
 import { createHash } from 'node:crypto';
 import { cancelQueuedWorkForRun, enqueueDiagnosticRun } from '../work-queue/postgres-queue';
+import { createDiagnosticEventStream } from './diagnostic-event-stream';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -119,6 +122,54 @@ export class DiagnosticRunsController {
       );
       return { queue: summary.rows };
     });
+  }
+
+  @Sse(':runId/stream')
+  async stream(
+    @Req() request: AuthenticatedRequest,
+    @Param('projectId') projectId: string,
+    @Param('runId') runId: string,
+    @Headers('last-event-id') lastEventId?: string,
+  ) {
+    const principal = this.principal(request);
+    this.assertUuid(projectId, 'INVALID_PROJECT_ID');
+    this.assertUuid(runId, 'INVALID_RUN_ID');
+    if (lastEventId !== undefined && !UUID.test(lastEventId)) {
+      throw new BadRequestException('INVALID_LAST_EVENT_ID');
+    }
+
+    const initialCursor = await this.database.withTenant(principal, async (client) => {
+      const run = await client.query(
+        'SELECT id FROM diagnostic_runs WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
+        [principal.tenantId, projectId, runId],
+      );
+      if (!run.rowCount) throw new NotFoundException('DIAGNOSTIC_RUN_NOT_FOUND');
+      if (!lastEventId) return {
+        occurredAt: new Date(0).toISOString(),
+        id: '00000000-0000-0000-0000-000000000000',
+      };
+      const cursor = await client.query<{ occurred_at: Date }>(
+        'SELECT occurred_at FROM diagnostic_run_events WHERE tenant_id = $1 AND run_id = $2 AND id = $3',
+        [principal.tenantId, runId, lastEventId],
+      );
+      if (!cursor.rows[0]) throw new NotFoundException('EVENT_CURSOR_NOT_FOUND');
+      return { occurredAt: cursor.rows[0].occurred_at.toISOString(), id: lastEventId };
+    });
+
+    return createDiagnosticEventStream(
+      (cursor) => this.database.withTenant(principal, async (client) => {
+        const result = await client.query(
+          `SELECT id, event_type, schema_version, payload, occurred_at
+           FROM diagnostic_run_events
+           WHERE tenant_id = $1 AND run_id = $2
+             AND (occurred_at, id) > ($3::timestamptz, $4::uuid)
+           ORDER BY occurred_at ASC, id ASC LIMIT 100`,
+          [principal.tenantId, runId, cursor.occurredAt, cursor.id],
+        );
+        return result.rows;
+      }),
+      initialCursor,
+    );
   }
 
   @Get(':runId/events')
