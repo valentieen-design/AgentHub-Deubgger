@@ -91,3 +91,10 @@ Do not expose planned capabilities as available product features until implement
 - Rebuilt and re-read migration 0008 after checking the complete SQL file. It now includes the all-or-none consumption constraint, explicit non-null digest validation, strict action/resource/worker input checks, atomic conditional update, one-time consumption and an audit event.
 - The database migration itself has not been applied to a live database. CI does not execute PostgreSQL migrations; this still requires a disposable/live PostgreSQL migration test before production.
 - CI run #465 passed on commit `bd5f38b1a7b14f4d9aa9be9a727c505ff27c46d4`: typecheck, unit tests and production build succeeded.
+
+
+## PostgreSQL migration and approval integration stage (2026-12-13)
+- CI now provisions an ephemeral PostgreSQL 16 service for every validation run, applies the complete ordered migration set through the repository migration runner, and executes a real database integration suite for approval consumption.
+- The integration suite checks concurrent consumers (exactly one succeeds), replay denial, expiry, pending-state denial, action/resource binding, malformed execution digests, one audit record per successful consumption, and the worker's function-only approval permissions.
+- This validates the database function and role boundary in CI. It does not provision or migrate the production database, nor does it connect approval consumption to an execution adapter.
+- The suite is considered verified only when the GitHub Actions run for the current branch head passes.
