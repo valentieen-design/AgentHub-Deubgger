@@ -160,14 +160,23 @@ export class SupervisorRuntime {
       const remaining = deadline - Date.now();
       if (remaining <= 0) throw new Error('SUPERVISOR_EXECUTION_BUDGET_EXCEEDED');
       const dependencyOutputs = Object.fromEntries(task.dependsOn.map((dependency) => [dependency, outputs.get(dependency)!]));
-      const signal = AbortSignal.timeout(remaining);
+      const controller = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const timedOut = new Promise<never>((_resolve, reject) => {
-        signal.addEventListener('abort', () => reject(new Error('SUPERVISOR_EXECUTION_BUDGET_EXCEEDED')), { once: true });
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error('SUPERVISOR_EXECUTION_BUDGET_EXCEEDED'));
+        }, remaining);
       });
-      const output = await Promise.race([
-        handler({ runId: input.runId, task, dependencyOutputs, signal }),
-        timedOut,
-      ]);
+      let output: string;
+      try {
+        output = await Promise.race([
+          handler({ runId: input.runId, task, dependencyOutputs, signal: controller.signal }),
+          timedOut,
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
       if (typeof output !== 'string' || output.length > maxOutput) throw new Error('SPECIALIST_OUTPUT_INVALID');
       outputs.set(task.id, output);
     }
