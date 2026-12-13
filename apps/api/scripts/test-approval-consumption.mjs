@@ -236,11 +236,12 @@ try {
   );
   assert.equal(recoveryUnknown.rows[0].changed,true,'interrupted dispatch must remain recoverable');
   const recoveryDigest='e'.repeat(64);
-  const recoveryComplete = await pool.query(
+  const recoveryTransitions = await Promise.all([1,2].map(() => pool.query(
     "SELECT public.transition_sandbox_dispatch($1,$2,ARRAY['unknown']::text[],'completed',$3::jsonb) AS changed",
     [recoveryExecutionId,tenantId,JSON.stringify({attestationDigest:recoveryDigest,reconciled:true})]
-  );
-  assert.equal(recoveryComplete.rows[0].changed,true,'verified remote receipt must complete an unknown dispatch');
+  )));
+  assert.deepEqual(recoveryTransitions.map(result => result.rows[0].changed).sort(),[false,true],
+    'concurrent reconcilers must produce exactly one state transition');
   const evidencePayload=JSON.stringify({executionId:recoveryExecutionId,attestation:'signed-test-receipt'});
   const evidenceValues=[tenantId,dispatchRunId,'agenthub://sandbox-executions/'+recoveryExecutionId,recoveryDigest,
     JSON.stringify({executionId:recoveryExecutionId}),evidencePayload,evidencePayload,recoveryDigest];
@@ -248,8 +249,11 @@ try {
     (tenant_id,run_id,kind,object_uri,sha256,metadata,payload,payload_canonical,payload_digest_sha256)
     VALUES($1,$2,'sandbox_attestation',$3,$4,$5::jsonb,$6::jsonb,$7,$8)
     ON CONFLICT (tenant_id,kind,object_uri) WHERE kind='sandbox_attestation' DO NOTHING`;
-  assert.equal((await pool.query(evidenceInsert,evidenceValues)).rowCount,1,'first receipt persistence must insert');
-  assert.equal((await pool.query(evidenceInsert,evidenceValues)).rowCount,0,'receipt replay must not insert a duplicate');
+  const concurrentEvidence = await Promise.all([
+    pool.query(evidenceInsert,evidenceValues), pool.query(evidenceInsert,evidenceValues)
+  ]);
+  assert.deepEqual(concurrentEvidence.map(result => result.rowCount).sort(),[0,1],
+    'concurrent receipt writers must converge on one evidence row');
   const receiptCount=await pool.query(
     "SELECT count(*)::int AS count FROM evidence_objects WHERE tenant_id=$1 AND kind='sandbox_attestation' AND object_uri=$2",
     [tenantId,'agenthub://sandbox-executions/'+recoveryExecutionId]
