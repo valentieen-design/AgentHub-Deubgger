@@ -95,6 +95,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
     try {
       response = await this.transport(this.endpoint, {
         method: 'POST',
+        redirect: 'error',
         headers: {
           Authorization: 'Bearer ' + this.apiKey,
           'Content-Type': 'application/json',
@@ -124,6 +125,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
     }
     const content = payload.choices?.[0]?.message?.content;
     if (typeof content !== 'string') throw new Error('MODEL_PROVIDER_MISSING_TEXT_OUTPUT');
+    if (content.length > 200_000) throw new Error('MODEL_PROVIDER_OUTPUT_TOO_LARGE');
     const usage = payload.usage;
     return {
       provider: this.id,
