@@ -46,7 +46,7 @@ Do not configure runner credentials or enable execution until the independent ru
 Retries retain the original execution UUID and request payload. The worker's approval-consumption function permits only exact-intent replay, and the runner contract requires the remote service to deduplicate that UUID and reject changed request digests. This is a local durable reconciliation ledger plus same-ID idempotent redispatch; it is **not** a live runner status-query implementation or proof of remote completion after an unavailable runner.
 
 Remaining before production:
-- Implement a runner status-query endpoint and reconciliation loop for `unknown` dispatches, using the same execution UUID and immutable request digest.
+- Add a scheduled background reconciler for `unknown` dispatches using the runner's new tenant-scoped status endpoint and same execution UUID/digest. The endpoint and worker pre-redispatch status query are implemented; periodic automated reconciliation is not.
 - Persist and verify a durable runner receipt before accepting completion. The current worker accepts the signed attestation returned by the execution POST.
 - Reconcile stale `dispatching` and `unknown` records with bounded backoff, leases and operator-visible terminal states.
 - Add crash-point integration tests against a real runner for failures before approval consumption, after consumption, before network dispatch, after runner acceptance, after runner completion and before local persistence.
