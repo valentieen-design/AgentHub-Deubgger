@@ -23,7 +23,9 @@ The Blueprint uses `sync: false` for secrets. Enter those values through Render'
 
 ## Migration and startup
 
-The API service has a pre-deploy migration command. Review the migration plan and take a database backup before the first production migration. Verify the migration ledger and checksums after deploy. Migration 0007 adds exact serialized evidence payloads and SHA-256 digests; migration 0008 adds single-use approval consumption. Apply both migrations before deploying the matching worker/API builds. Migration 0008 must be exercised against a disposable PostgreSQL database to verify the function, permissions, concurrent single-use behavior and audit insert before production rollout. Then run the worker-role bootstrap so it can execute the narrowly scoped approval-consumption function. The worker must not start until its restricted role has been provisioned and tested.
+The API service has a pre-deploy migration command. Review the migration plan and take a database backup before the first production migration. Verify the migration ledger and checksums after deploy. Migrations 0007–0010 add evidence payload integrity, atomic approval consumption, the approved sandbox queue contract and exact-intent approval retry semantics. All ten migrations now run in ephemeral PostgreSQL 16 in CI, including concurrency, replay, audit and tenant-RLS tests. This is not a production migration. Back up the provisioned database, review the migration diff and run the ordered migrations before deploying the matching API/worker builds. Then run the worker-role bootstrap so it can execute the narrowly scoped approval-consumption function. The worker must not start until its restricted role has been provisioned and tested.
+
+Do not configure AGENTHUB_SANDBOX_URL, AGENTHUB_SANDBOX_TOKEN, AGENTHUB_SANDBOX_ATTESTATION_KEY, AGENTHUB_SANDBOX_IMAGE_DIGEST or AGENTHUB_SANDBOX_ARTIFACT_HOSTS until an independently hosted hardened runner exists and has passed its own security acceptance. Keep the remote sandbox adapter unconfigured in the meantime; it fails closed.
 
 ## Acceptance gates
 
@@ -44,8 +46,8 @@ Do not declare production ready until all gates are evidenced:
 
 - Render workspace has no payment information configured. Initial Blueprint planning returned `need_payment_info`; resources do not exist yet.
 - OIDC issuer/client details, GitHub App credentials, worker database role password and model-provider credentials must be configured by the owner in the relevant secret stores.
-- The current execution plane is not an isolated sandbox. It inventories repository metadata and parses bounded source files; it does not execute untrusted code.
-- A single-use approval-consumption database function and worker client now exist, but no repository-write, patch or sandbox executor calls them yet. Governance approval records must not be treated as authorization to mutate repositories or deploy until execution-time enforcement is wired and integration-tested.
+- The repository now contains an approved sandbox API/queue/worker dispatch path, a remote runner client and HMAC attestation verifier. The independently hosted sandbox daemon is not implemented or configured; no untrusted code has been executed. Do not enable sandbox execution until the runner contract is independently implemented and adversarially tested.
+- Approval consumption is enforced by the sandbox dispatch client and bound to the exact run, bundle digest, operation and execution digest. Repository-write and patch executors do not exist; their approval actions remain unavailable for mutation.
 - D9–D12, sandbox execution, approval-grant consumption, APEX modality runners, MAML integration, external evidence object storage, cryptographic evidence signing, streaming, live end-to-end tests, load tests and disaster-recovery acceptance remain open. D4–D8 are implemented as bounded static diagnostics and have passed the repository CI typecheck, unit-test and build workflow; they are not substitutes for dynamic security or accessibility testing.
 
 
