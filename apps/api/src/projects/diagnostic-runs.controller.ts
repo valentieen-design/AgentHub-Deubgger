@@ -173,6 +173,33 @@ export class DiagnosticRunsController {
     });
   }
 
+  @Get(':runId/evidence/:evidenceId')
+  async getEvidence(
+    @Req() request: AuthenticatedRequest,
+    @Param('projectId') projectId: string,
+    @Param('runId') runId: string,
+    @Param('evidenceId') evidenceId: string,
+  ) {
+    const principal = this.principal(request);
+    this.assertUuid(projectId, 'INVALID_PROJECT_ID');
+    this.assertUuid(runId, 'INVALID_RUN_ID');
+    this.assertUuid(evidenceId, 'INVALID_EVIDENCE_ID');
+    return this.database.withTenant(principal, async (client) => {
+      const result = await client.query(
+        `SELECT e.id, e.run_id, e.kind, e.sha256, e.metadata, e.payload, e.created_at
+         FROM evidence_objects e
+         JOIN diagnostic_runs dr
+           ON dr.tenant_id = e.tenant_id AND dr.id = e.run_id
+         WHERE e.tenant_id = $1 AND dr.project_id = $2
+           AND e.run_id = $3 AND e.id = $4
+         LIMIT 1`,
+        [principal.tenantId, projectId, runId, evidenceId],
+      );
+      if (!result.rows[0]) throw new NotFoundException('EVIDENCE_NOT_FOUND');
+      return { evidence: result.rows[0] };
+    });
+  }
+
   @Get(':runId')
   async getOne(
     @Req() request: AuthenticatedRequest,
