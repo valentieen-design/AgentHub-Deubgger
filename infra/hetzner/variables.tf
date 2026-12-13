@@ -1,10 +1,10 @@
 variable "location" {
   description = "Hetzner Cloud location. fsn1 is the proposed European location."
   type        = string
-  default     = "fsn1"
+  default     = "nbg1"
 
   validation {
-    condition     = contains(["fsn1", "nbg1", "hel1"], var.location)
+    condition     = contains(["nbg1", "hel1", "fsn1"], var.location)
     error_message = "Choose a supported Hetzner European location."
   }
 }
