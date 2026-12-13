@@ -21,16 +21,16 @@ async function main(): Promise<void> {
   try {
     await client.query('SELECT pg_advisory_lock($1)', [741_920_611]);
     lockAcquired = true;
-    await client.query(\`
+    await client.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         version text PRIMARY KEY,
         checksum text NOT NULL,
         applied_at timestamptz NOT NULL DEFAULT now()
       )
-    \`);
+    `);
 
     const files = (await readdir(migrationsDir))
-      .filter((file) => /^\d+_[a-z0-9_]+\.sql$/.test(file))
+      .filter((file) => /^\\d+_[a-z0-9_]+\\.sql$/.test(file))
       .sort();
 
     for (const file of files) {
@@ -42,9 +42,9 @@ async function main(): Promise<void> {
       );
       if (existing.rowCount) {
         if (existing.rows[0].checksum !== checksum) {
-          throw new Error(\`Applied migration \${file} has changed. Add a new migration instead.\`);
+          throw new Error(`Applied migration ${file} has changed. Add a new migration instead.`);
         }
-        process.stdout.write(\`skip \${file} (already applied)\n\`);
+        process.stdout.write(`skip ${file} (already applied)\\n`);
         continue;
       }
 
@@ -56,7 +56,7 @@ async function main(): Promise<void> {
           [file, checksum],
         );
         await client.query('COMMIT');
-        process.stdout.write(\`applied \${file}\n\`);
+        process.stdout.write(`applied ${file}\\n`);
       } catch (error) {
         await client.query('ROLLBACK');
         throw error;
@@ -64,7 +64,11 @@ async function main(): Promise<void> {
     }
   } finally {
     if (lockAcquired) {
-      try { await client.query('SELECT pg_advisory_unlock($1)', [741_920_611]); } catch {}
+      try {
+        await client.query('SELECT pg_advisory_unlock($1)', [741_920_611]);
+      } catch {
+        // Preserve the original migration error if the connection is already broken.
+      }
     }
     client.release();
     await pool.end();
@@ -72,6 +76,6 @@ async function main(): Promise<void> {
 }
 
 void main().catch((error: unknown) => {
-  process.stderr.write(\`Migration failed: \${error instanceof Error ? error.message : String(error)}\n\`);
+  process.stderr.write(`Migration failed: ${error instanceof Error ? error.message : String(error)}\\n`);
   process.exitCode = 1;
 });
