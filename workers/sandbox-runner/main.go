@@ -159,7 +159,7 @@ func extractTarGz(src,dest string,max int64) error {
 		case tar.TypeDir: if e=os.MkdirAll(target,0700); e!=nil{return e}
 		case tar.TypeReg,tar.TypeRegA:
 			total+=h.Size; if h.Size<0 || total>max{return errors.New("ARCHIVE_EXPANDED_SIZE_EXCEEDED")}
-			if e=os.MkdirAll(filepath.Dir(target),0700); e!=nil{return e}; out,e:=os.OpenFile(target,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600); if e!=nil{return e}
+			if e=os.MkdirAll(filepath.Dir(target),0700); e!=nil{return e}; mode:=os.FileMode(h.Mode)&0777; if mode==0{mode=0600}; out,e:=os.OpenFile(target,os.O_CREATE|os.O_EXCL|os.O_WRONLY,mode); if e!=nil{return e}
 			_,e=io.CopyN(out,tr,h.Size); ce:=out.Close(); if e!=nil{return e}; if ce!=nil{return ce}
 		default: return errors.New("ARCHIVE_LINK_OR_SPECIAL_FILE_REJECTED")
 		}
@@ -172,6 +172,9 @@ func copyTree(src,dst string) error {
 		to:=filepath.Join(dst,rel); if info.IsDir(){return os.MkdirAll(to,0700)}
 		in,e:=os.Open(p); if e!=nil{return e}; defer in.Close(); out,e:=os.OpenFile(to,os.O_CREATE|os.O_EXCL|os.O_WRONLY,info.Mode().Perm()&0555|0400); if e!=nil{return e}; _,e=io.Copy(out,in); ce:=out.Close(); if e!=nil{return e}; return ce
 	})
+}
+func sealRootfs(root string) error {
+  return filepath.Walk(root,func(p string,info os.FileInfo,e error)error{if e!=nil{return e}; if info.IsDir(){return os.Chmod(p,0555)}; if info.Mode().IsRegular(){return os.Chmod(p,info.Mode().Perm()&0555|0400)}; return nil})
 }
 func (s *Server) validate(r Request) error {
 	if !uuidRE.MatchString(r.TenantID)||!uuidRE.MatchString(r.ApprovalID)||!uuidRE.MatchString(r.ExecutionID)||r.WorkerID==""||len(r.WorkerID)>128{return errors.New("IDENTITY_INVALID")}
