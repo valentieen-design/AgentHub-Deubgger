@@ -8,7 +8,8 @@ This checklist is deliberately separate from Render deployment. The runner is a 
 2. Provision a dedicated Linux VM with cgroup v2, seccomp, kernel updates, encrypted state storage and a current supported gVisor release. Confirm `runsc --version`.
 3. Provision the reviewed immutable OCI rootfs offline. Record the OCI image digest and write that exact value to `.agenthub-image-digest` at the rootfs.
 4. Add fixed, reviewed executable entrypoints `/opt/agenthub/entrypoints/test`, `build` and `lint`. They must not read arbitrary command arguments or environment from the API. They may run tools baked into this image against `/workspace`.
-5. Ensure the rootfs fits the configured per-job tmpfs quota. The runner clones it for every execution; the image tree is sealed read-only by permissions and the workspace is guest-writable.
+5. Calculate `RUNNER_ROOTFS_TREE_SHA256` using `agenthub-runner hash-rootfs <rootfs-path>` after provisioning the image and marker. Set this value in the root-only environment file. Startup rejects any tree mismatch.
+6. Ensure the rootfs fits the configured per-job tmpfs quota. The runner clones it for every execution; the image tree is sealed read-only by permissions and the workspace is guest-writable.
 6. Install the compiled binary at `/opt/agenthub-runner/bin/agenthub-runner`, the unit at `/etc/systemd/system/agenthub-runner.service`, and create `/var/lib/agenthub-runner` root-owned mode 0700.
 
 ## 2. Secrets and network
