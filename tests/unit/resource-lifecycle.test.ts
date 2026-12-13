@@ -37,6 +37,15 @@ test('D7 accepts resources with matching local cleanup patterns', () => {
   assert.equal(result.findings.length,0);
 });
 
+test('D7 does not treat WebSocket close as stream cleanup', () => {
+  const result=inspectResourceLifecycle([{
+    path:'src/mixed.ts',
+    sha:'c'.repeat(40),
+    content:"const socket = new WebSocket('wss://example.invalid'); socket.close(); const stream = fs.createReadStream(file);"
+  }]);
+  assert.ok(result.findings.some(item=>item.code==='RESOURCE_CLEANUP_MISSING_STREAM'));
+});
+
 test('D7 reports not applicable without source files', () => {
   assert.equal(inspectResourceLifecycle([]).outcome,'not_applicable');
 });
