@@ -25,6 +25,10 @@ export interface SandboxLimits {
 }
 
 export interface SandboxAttestation {
+  approvalId: string;
+  resourceId: string;
+  executionDigest: string;
+  workerId: string;
   executionId: string;
   tenantId: string;
   sourceRevision: string;
@@ -123,7 +127,7 @@ function validateRequest(input: SandboxExecutionRequest, config: SandboxExecutor
   if (!validLimits(config.limits)) throw new SandboxExecutionError('SANDBOX_RESOURCE_LIMITS_INVALID');
 }
 
-function verifyAttestation(signed: SignedAttestation, expected: SandboxExecutionRequest, key: string): SandboxAttestation {
+function verifyAttestation(signed: SignedAttestation, expected: SandboxExecutionRequest, executionDigest: string, key: string): SandboxAttestation {
   const attestation = signed?.attestation;
   if (!attestation || typeof signed.signature !== 'string' || !/^[a-f0-9]{64}$/i.test(signed.signature)) {
     throw new SandboxExecutionError('SANDBOX_ATTESTATION_MISSING');
@@ -133,7 +137,9 @@ function verifyAttestation(signed: SignedAttestation, expected: SandboxExecution
   if (suppliedSignature.length !== expectedSignature.length || !timingSafeEqual(expectedSignature, suppliedSignature)) {
     throw new SandboxExecutionError('SANDBOX_ATTESTATION_SIGNATURE_INVALID');
   }
-  if (attestation.executionId !== expected.executionId || attestation.tenantId !== expected.tenantId
+  if (attestation.approvalId !== expected.approvalId || attestation.resourceId !== expected.resourceId
+    || attestation.executionDigest !== executionDigest || attestation.workerId !== expected.workerId
+    || attestation.executionId !== expected.executionId || attestation.tenantId !== expected.tenantId
     || attestation.sourceRevision !== expected.sourceRevision
     || attestation.sourceBundleSha256 !== expected.sourceBundleSha256
     || attestation.imageDigest !== expected.imageDigest || attestation.operation !== expected.operation) {
@@ -230,5 +236,12 @@ export async function executeApprovedSandbox(
     if (Buffer.byteLength(body, 'utf8') > 16_384) throw new Error('response too large');
     signed = JSON.parse(body) as SignedAttestation;
   } catch { throw new SandboxExecutionError('SANDBOX_ATTESTATION_UNREADABLE'); }
-  return verifyAttestation(signed, input, config.attestationKey);
+  try {
+    return verifyAttestation(signed, input, executionDigest, config.attestationKey);
+  } catch (error) {
+    if (error instanceof SandboxExecutionError) {
+      throw new SandboxExecutionError(error.code + '_GRANT_CONSUMED');
+    }
+    throw new SandboxExecutionError('SANDBOX_ATTESTATION_INVALID_GRANT_CONSUMED');
+  }
 }
