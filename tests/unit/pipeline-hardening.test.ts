@@ -37,6 +37,36 @@ test('D12 checks container user and mutable base image', () => {
   assert.ok(result.findings.some(item => item.code === 'PIPE_TO_SHELL'));
 });
 
+test('D12 detects public ingress, wildcard IAM and privileged workload settings', () => {
+  const result = inspectPipelineHardening([
+    {
+      path: 'infra/network/main.tf',
+      sha: 'c'.repeat(40),
+      content: [
+        'cidr_blocks = ["0.0.0.0/0"]',
+        'actions = ["*"]',
+        'resources = ["*"]'
+      ].join('\n')
+    },
+    {
+      path: 'infra/k8s/pod.yaml',
+      sha: 'd'.repeat(40),
+      content: [
+        'securityContext:',
+        '  privileged: true',
+        '  allowPrivilegeEscalation: true',
+        '  hostNetwork: true',
+        '  hostPath: /var/run'
+      ].join('\n')
+    }
+  ]);
+  assert.equal(result.dimension, 'D12');
+  assert.ok(result.findings.some(item => item.code === 'INFRASTRUCTURE_PUBLIC_INGRESS'));
+  assert.ok(result.findings.some(item => item.code === 'INFRASTRUCTURE_WILDCARD_IAM'));
+  assert.ok(result.findings.some(item => item.code === 'CONTAINER_PRIVILEGED_MODE'));
+  assert.ok(result.findings.some(item => item.code === 'CONTAINER_HOST_PATH_MOUNT'));
+});
+
 test('D12 reports not applicable if no pipeline or container files are available', () => {
   const result = inspectPipelineHardening([]);
   assert.equal(result.outcome, 'not_applicable');
