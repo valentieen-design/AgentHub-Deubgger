@@ -182,7 +182,7 @@ func (s *Server) run(ctx context.Context,r Request)(Response,error) {
 	}
 	config,e:=json.Marshal(spec); if e!=nil{return Response{},e}; if e=os.WriteFile(filepath.Join(job,"config.json"),config,0600); e!=nil{return Response{},e}
 	start:=time.Now().UTC(); timeout,cancel:=context.WithTimeout(ctx,time.Duration(r.Limits.TimeoutSeconds)*time.Second); defer cancel()
-	cmd:=exec.CommandContext(timeout,s.runsc,"run","--bundle",job,r.ExecutionID)
+	cmd:=exec.CommandContext(timeout,s.runsc,"--network=none","run","--bundle",job,r.ExecutionID)
 	defer func(){ _=exec.Command(s.runsc,"delete","--force",r.ExecutionID).Run() }()
 	cmd.SysProcAttr=&syscall.SysProcAttr{Setpgid:true}
 	stdout,stderr:=&cappedBuffer{max:256*1024},&cappedBuffer{max:256*1024}
