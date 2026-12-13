@@ -56,6 +56,7 @@ export interface GitHubRepositorySnapshot {
   fileCount: number;
   files: Array<{ path: string; size: number; sha: string }>;
   sourceFiles: Array<{ path: string; sha: string; content: string }>;
+  binaryFiles: Array<{ path: string; sha: string; size: number; base64: string }>;
   limitations: string[];
 }
 
@@ -120,6 +121,24 @@ export async function inspectGitHubRepository(input: {
     sourceFiles.push({ path: file.path, sha: file.sha, content });
     downloadedBytes += bytes;
   }
+  const binaryCandidates = files.filter(file =>
+    /\.(?:wasm|elf|so|dylib|dll|exe|o|a|bin)$/i.test(file.path)
+    && file.size > 0 && file.size <= 1024 * 1024
+  ).slice(0,20);
+  const binaryFiles: GitHubRepositorySnapshot['binaryFiles'] = [];
+  let binaryBytes = 0;
+  for (const file of binaryCandidates) {
+    if (binaryBytes >= 4 * 1024 * 1024) break;
+    const blob = await github<{ content: string; encoding: string }>(
+      `/repos/${owner}/${name}/git/blobs/${file.sha}`, token
+    );
+    if (blob.encoding !== 'base64') continue;
+    const base64 = blob.content.replace(/\s/g, '');
+    const bytes = Buffer.from(base64,'base64');
+    if (bytes.length !== file.size || binaryBytes + bytes.length > 4 * 1024 * 1024) continue;
+    binaryFiles.push({ path:file.path,sha:file.sha,size:bytes.length,base64 });
+    binaryBytes += bytes.length;
+  }
   return {
     repositoryId: String(repo.id),
     fullName: repo.full_name,
@@ -129,11 +148,13 @@ export async function inspectGitHubRepository(input: {
     fileCount: files.length,
     files,
     sourceFiles,
+    binaryFiles,
     limitations: [
       ...(tree.truncated ? ['GitHub reported a truncated recursive tree; inventory may be incomplete.'] : []),
       'Repository tree and metadata were retrieved from the pinned commit.',
       `Downloaded source text for ${sourceFiles.length} supported TypeScript/JavaScript files within strict size limits.`,
       'No repository code or package lifecycle scripts were executed.',
+      `Downloaded metadata for ${binaryFiles.length} supported binary files within a separate 4 MiB limit.`,
       'Other languages, oversized files, generated code and omitted files are not analysed.'
     ]
   };
