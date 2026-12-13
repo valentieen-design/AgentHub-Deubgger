@@ -108,6 +108,16 @@ try {
   ].join('\n'), [tenantId, raceApproval]);
   assert.equal(audit.rows[0].count, 1, 'successful consumption must create exactly one audit event');
 
+  const replayApproval = await createApproval('approved', new Date(Date.now() + 60_000));
+  assert.equal(await consume(replayApproval), true, 'first exact execution consumption must succeed');
+  assert.equal(await consume(replayApproval), true, 'exact same execution replay must be idempotently accepted');
+  assert.equal(await consume(replayApproval, { executionDigest: 'b'.repeat(64) }), false, 'changed execution digest must not replay');
+  const replayAudit = await pool.query(
+    "SELECT count(*)::int AS count FROM audit_events WHERE tenant_id = $1 AND action = 'governance.approval.consumed' AND resource_id = $2",
+    [tenantId, replayApproval]
+  );
+  assert.equal(replayAudit.rows[0].count, 1, 'idempotent replay must not duplicate the audit event');
+
   const expired = await createApproval('approved', new Date(Date.now() - 60_000));
   assert.equal(await consume(expired), false, 'expired approval must be denied');
   const pending = await createApproval('pending', new Date(Date.now() + 60_000));
