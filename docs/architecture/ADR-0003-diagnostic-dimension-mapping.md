@@ -1,30 +1,40 @@
-# ADR-0003: Resolve the 12D diagnostic dimension mapping before adding D9–D12 adapters
+# ADR-0003: Canonical 12D diagnostic dimension mapping
 
-- Status: Proposed, unresolved
+- Status: Accepted
 - Date: 2026-12-13
+- Source of truth: AgentHub Omega TITAN Enterprise Architecture Blueprint v1.0, section 3, page 6.
 
 ## Context
 
-The repository contains two incompatible descriptions of the diagnostic dimensions.
-
-- `docs/architecture/12D-DIAGNOSTIC-MODEL.md` assigns D8 to binary/ABI, D9 to network/protocol, D10 to cryptography, D11 to clock/temporal, and D12 to infrastructure/security. It assigns hardware/device interfaces to D8.
-- `packages/contracts/src/diagnostics.ts` assigns D8 to binary/ABI/instructions, D9 to hardware/firmware, D10 to cryptography, D11 to clock/temporal, and D12 to infrastructure/security.
-
-The current worker has executable D1–D8 checks, but its implementation set is not proof that every label has complete coverage. D9–D12 are registry contracts only.
+The repository architecture note had drifted from the original AgentHub blueprint. It assigned hardware/firmware to D8 and network/protocol to D9, while the blueprint and TypeScript contract assign D8 to binary/ABI/instructions and D9 to hardware/firmware. More broadly, several existing static checks were labelled as D4–D8 despite analysing secrets, package reproducibility, CI/container hardening, runtime-security patterns and JSX accessibility.
 
 ## Decision
 
-Do not implement or advertise a D9 adapter until the dimension owner resolves whether network/protocol or hardware/firmware is the intended D9 capability and where the other capability belongs. Do not silently rename persisted contract identifiers or reinterpret existing evidence.
+The original AgentHub blueprint and the canonical TypeScript contract in `packages/contracts/src/diagnostics.ts` are authoritative. The canonical mapping is:
 
-D10–D12 labels are aligned between the two documents, but still require explicit input schemas, trusted tool boundaries, evidence contracts, deterministic fixtures, threat models and conformance tests before an adapter can be marked supported.
+- D1 source/repository
+- D2 syntax/grammar
+- D3 semantics/types
+- D4 control/data flow
+- D5 runtime
+- D6 concurrency/distribution
+- D7 memory/resources
+- D8 binary/ABI/instructions
+- D9 hardware/firmware
+- D10 cryptography
+- D11 clock/temporal
+- D12 infrastructure/security
 
-## Required resolution
+The architecture document and evidence labels must follow this mapping. Package, secret, pipeline, container and static runtime-security checks belong to D12. JSX accessibility remains a separate cross-cutting quality check; it is not D8.
 
-The product/architecture owner must approve one canonical 12-dimension list. Then update the architecture document, TypeScript contract, capability registry, API schema, console labels, evidence schema and migration/versioning plan together. Existing stored dimension values must remain readable through a versioned compatibility mapping.
+## Compatibility
+
+Previously persisted evidence may contain legacy dimension labels from the pre-ADR adapter implementation. Do not rewrite historical evidence. New evidence must include the canonical mapping version and corrected dimension. Consumers should treat legacy records as historical adapter output, not as verified coverage of the canonical dimension.
 
 ## Consequences
 
-- D9 remains unsupported and must be reported as such.
-- No unsupported capability is inferred from a registry entry.
-- The platform must expose coverage and limitations honestly.
-- This decision does not block independent improvements to dispatch recovery, tenant isolation or the existing D1–D8 adapters.
+- D1, D2 and D12 are experimental partial coverage only.
+- Accessibility heuristics are cross-cutting and separate from the 12D registry.
+- D3–D11 remain unsupported until real adapters and conformance suites exist.
+- D9 requires hardware/emulator access and cannot be represented by source-pattern matching.
+- Registry entries must never imply implementation or certification.
