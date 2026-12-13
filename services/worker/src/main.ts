@@ -422,19 +422,34 @@ async function executeSandbox(item: WorkItem): Promise<void> {
     await client.query(
       `INSERT INTO evidence_objects
         (tenant_id, run_id, kind, object_uri, sha256, metadata, payload, payload_canonical, payload_digest_sha256)
-       VALUES ($1, $2, 'sandbox_attestation', $3, $4, $5::jsonb, $6::jsonb, $7, $8)`,
+       VALUES ($1, $2, 'sandbox_attestation', $3, $4, $5::jsonb, $6::jsonb, $7, $8)
+       ON CONFLICT (tenant_id,kind,object_uri) WHERE kind='sandbox_attestation' DO NOTHING`,
       [item.tenant_id, item.run_id, 'agenthub://sandbox-executions/' + attestation.executionId,
         digest, JSON.stringify({ eventId, executionId: attestation.executionId, operation: attestation.operation }),
         canonical, canonical, digest],
     );
+    const stored = await client.query<{ sha256: string }>(
+      `SELECT sha256 FROM evidence_objects
+       WHERE tenant_id=$1 AND kind='sandbox_attestation' AND object_uri=$2`,
+      [item.tenant_id,'agenthub://sandbox-executions/'+attestation.executionId]
+    );
+    if (stored.rows[0]?.sha256 !== digest) throw new Error('SANDBOX_RECEIPT_IDEMPOTENCY_CONFLICT');
     const transitioned = await client.query<{ transitioned: boolean }>(
       `SELECT public.transition_sandbox_dispatch(
-         $1::uuid, $2::uuid, ARRAY['dispatching']::text[],
+         $1::uuid, $2::uuid, ARRAY['dispatching','unknown']::text[],
          'completed', $3::jsonb
        ) AS transitioned`,
       [attestation.executionId, item.tenant_id, JSON.stringify({ attestationDigest: digest, exitCode: attestation.exitCode })],
     );
-    if (!transitioned.rows[0]?.transitioned) throw new Error('SANDBOX_DISPATCH_COMPLETION_CONFLICT');
+    if (!transitioned.rows[0]?.transitioned) {
+      const current = await client.query(
+        'SELECT state,attestation_digest FROM sandbox_execution_dispatches WHERE tenant_id=$1 AND execution_id=$2',
+        [item.tenant_id,attestation.executionId]
+      );
+      if (current.rows[0]?.state !== 'completed' || current.rows[0]?.attestation_digest !== digest) {
+        throw new Error('SANDBOX_DISPATCH_COMPLETION_CONFLICT');
+      }
+    }
     await appendEvent(client, item.tenant_id, item.run_id, 'sandbox.execution.completed', {
       executionId: attestation.executionId,
       outcome: attestation.exitCode === 0 ? 'passed' : 'failed',
