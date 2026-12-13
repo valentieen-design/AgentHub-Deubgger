@@ -1,0 +1,68 @@
+import { createHash } from 'node:crypto';
+
+export interface PipelineSource { path: string; sha: string; content: string }
+
+export function inspectPipelineHardening(files: PipelineSource[]) {
+  const workflows = files.filter(file => /^\.github\/workflows\/[^/]+\.ya?ml$/i.test(file.path));
+  const dockerfiles = files.filter(file => /(^|\/)Dockerfile(?:\.[^/]*)?$/i.test(file.path));
+  const findings: Array<{ path: string; line: number; code: string; severity: 'warning' | 'error'; message: string }> = [];
+
+  const add = (path: string, line: number, code: string, severity: 'warning' | 'error', message: string) =>
+    findings.push({ path, line, code, severity, message });
+
+  for (const file of workflows) {
+    const lines = file.content.split(/\r?\n/);
+    const hasPermissions = /^\s*permissions\s*:/m.test(file.content);
+    if (!hasPermissions) add(file.path, 1, 'WORKFLOW_PERMISSIONS_UNDECLARED', 'warning', 'Declare explicit least-privilege workflow permissions.');
+    lines.forEach((line, index) => {
+      if (/^\s*permissions\s*:\s*write-all\b/i.test(line)) {
+        add(file.path, index + 1, 'WORKFLOW_WRITE_ALL_PERMISSIONS', 'error', 'Avoid write-all workflow permissions; grant only required scopes.');
+      }
+      if (/^\s*pull_request_target\s*:/i.test(line)) {
+        add(file.path, index + 1, 'PULL_REQUEST_TARGET_TRIGGER', 'warning', 'Review pull_request_target workflows for untrusted fork code and privileged secrets.');
+      }
+      const actionRef = /\buses\s*:\s*([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)@([^\s#]+)/.exec(line);
+      if (actionRef && !/^[a-f0-9]{40}$/i.test(actionRef[2]!)) {
+        add(file.path, index + 1, 'ACTION_NOT_PINNED_TO_SHA', 'warning', 'Pin third-party GitHub Actions to a full commit SHA and document the release tag.');
+      }
+      if (/^\s* persist-credentials\s*:\s*true\s*$/i.test(line)) {
+        add(file.path, index + 1, 'CHECKOUT_CREDENTIALS_PERSIST', 'warning', 'Disable checkout credential persistence unless a later step explicitly requires it.');
+      }
+    });
+  }
+
+  for (const file of dockerfiles) {
+    const lines = file.content.split(/\r?\n/);
+    if (!/^\s*USER\s+\S+/im.test(file.content)) {
+      add(file.path, 1, 'CONTAINER_USER_UNDECLARED', 'warning', 'Declare a non-root USER for the final runtime image.');
+    }
+    lines.forEach((line, index) => {
+      if (/^\s*FROM\s+\S+:latest\b/i.test(line)) {
+        add(file.path, index + 1, 'CONTAINER_BASE_IMAGE_LATEST', 'warning', 'Avoid mutable latest tags; pin a maintained base image version or digest.');
+      }
+      if (/^\s*ADD\s+https?:\/\//i.test(line)) {
+        add(file.path, index + 1, 'REMOTE_DOCKER_ADD', 'warning', 'Avoid downloading remote content with ADD; fetch and verify artifacts explicitly.');
+      }
+      if (/\b(curl|wget)\b[^|]*\|\s*(sh|bash)\b/i.test(line)) {
+        add(file.path, index + 1, 'PIPE_TO_SHELL', 'warning', 'Do not pipe network-fetched content directly into a shell.');
+      }
+    });
+  }
+
+  const evidence = {
+    adapter: 'static-ci-container-hardening',
+    dimension: 'D6',
+    check: 'pipeline_and_container_security_baseline',
+    outcome: findings.some(item => item.severity === 'error') ? 'failed' : findings.length ? 'warning' : workflows.length + dockerfiles.length ? 'passed' : 'not_applicable',
+    workflowsScanned: workflows.length,
+    dockerfilesScanned: dockerfiles.length,
+    findings,
+    limitations: [
+      'Pattern-based static inspection; YAML and Dockerfile semantics are not fully parsed.',
+      'A clean result does not establish workflow isolation, secret safety or container runtime security.',
+      'Only bounded workflow and Dockerfile contents retrieved from the pinned Git commit are inspected.',
+      'No CI job or container image is executed by this diagnostic.'
+    ]
+  };
+  return { ...evidence, sha256: createHash('sha256').update(JSON.stringify(evidence)).digest('hex') };
+}
