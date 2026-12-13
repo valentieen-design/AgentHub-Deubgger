@@ -20,6 +20,7 @@ export function inspectRevisionReference(input: DiagnosticInput): DiagnosticEvid
   const valid = /^[A-Za-z0-9][A-Za-z0-9._/-]{5,127}$/.test(input.sourceRevision);
   const result = {
     adapter: 'revision-reference' as const,
+    dimensionMappingVersion: 'agenthub-12d-v1' as const,
     dimension: 'D1' as const,
     check: 'revision_reference_syntax' as const,
     outcome: valid ? 'passed' as const : 'failed' as const,
