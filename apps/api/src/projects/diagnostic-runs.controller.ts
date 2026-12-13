@@ -372,6 +372,41 @@ export class DiagnosticRunsController {
     });
   }
 
+  @Get(':runId/sandbox-execution')
+  async sandboxExecutionStatus(
+    @Req() request: AuthenticatedRequest,
+    @Param('projectId') projectId: string,
+    @Param('runId') runId: string,
+  ) {
+    const principal = this.principal(request);
+    this.assertUuid(projectId, 'INVALID_PROJECT_ID');
+    this.assertUuid(runId, 'INVALID_RUN_ID');
+    return this.database.withTenant(principal, async (client) => {
+      const run = await client.query(
+        'SELECT id FROM diagnostic_runs WHERE tenant_id = $1 AND project_id = $2 AND id = $3',
+        [principal.tenantId, projectId, runId],
+      );
+      if (!run.rowCount) throw new NotFoundException('DIAGNOSTIC_RUN_NOT_FOUND');
+      const dispatch = await client.query(
+        `SELECT execution_id, state, dispatch_attempts, last_error_code,
+                attestation_digest, last_transition_at, created_at, updated_at
+         FROM sandbox_execution_dispatches
+         WHERE tenant_id = $1 AND run_id = $2
+         LIMIT 1`,
+        [principal.tenantId, runId],
+      );
+      if (!dispatch.rows[0]) throw new NotFoundException('SANDBOX_EXECUTION_NOT_FOUND');
+      const events = await client.query(
+        `SELECT from_state, to_state, metadata, occurred_at
+         FROM sandbox_execution_dispatch_events
+         WHERE tenant_id = $1 AND execution_id = $2
+         ORDER BY occurred_at ASC, id ASC LIMIT 100`,
+        [principal.tenantId, dispatch.rows[0].execution_id],
+      );
+      return { execution: dispatch.rows[0], transitions: events.rows };
+    });
+  }
+
   @Get(':runId')
   async getOne(
     @Req() request: AuthenticatedRequest,
