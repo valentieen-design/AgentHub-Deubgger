@@ -175,13 +175,13 @@ export async function applyApprovedRepositoryPatch(input: ApprovedRepositoryPatc
   for (const file of input.files) {
     if (!file || typeof file.path !== 'string' || typeof file.content !== 'string'
       || file.path.length > 240 || file.content.length > 128 * 1024
-      || file.path.startsWith('/') || file.path.includes('\\\\')
+      || file.path.startsWith('/') || file.path.includes('\\')
       || file.path.split('/').some(part => !part || part === '.' || part === '..')
       || /(^|\\/)\\.git(\\/|$)/i.test(file.path)
       || /(^|\\/)(?:\.env(?:\\.|$)|secrets?)(?:\\/|$)/i.test(file.path)
       || /(^|\\/)node_modules(\\/|$)/i.test(file.path)
       || !/\\.(?:ts|tsx|js|jsx|json|md|ya?ml|css|scss|html|sql|sh|toml|xml)$/i.test(file.path)
-      || file.content.includes('\\0')) throw new Error('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
+      || file.content.includes('\0')) throw new Error('PATCH_FILE_PATH_OR_CONTENT_REJECTED');
     if (seen.has(file.path)) throw new Error('PATCH_DUPLICATE_FILE_PATH');
     seen.add(file.path);
     totalBytes += Buffer.byteLength(file.content, 'utf8');
