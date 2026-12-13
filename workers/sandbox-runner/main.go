@@ -28,12 +28,14 @@ import (
 )
 
 type Limits struct { CPUMillis int `json:"cpuMillis"`; MemoryMiB int `json:"memoryMiB"`; PIDs int `json:"pids"`; TimeoutSeconds int `json:"timeoutSeconds"`; DiskMiB int `json:"diskMiB"` }
+type Isolation struct { Profile string `json:"profile"`; NetworkEgress bool `json:"networkEgress"`; ReadOnlyRootFilesystem bool `json:"readOnlyRootFilesystem"`; HostMounts bool `json:"hostMounts"`; Privileged bool `json:"privileged"`; AllCapabilitiesDropped bool `json:"allCapabilitiesDropped"` }
 type Request struct {
 	TenantID string `json:"tenantId"`; ApprovalID string `json:"approvalId"`; ResourceID string `json:"resourceId"`
 	ExecutionID string `json:"executionId"`; WorkerID string `json:"workerId"`; SourceRevision string `json:"sourceRevision"`
 	SourceBundleURL string `json:"sourceBundleUrl"`; SourceBundleSHA256 string `json:"sourceBundleSha256"`
 	ImageDigest string `json:"imageDigest"`; Operation string `json:"operation"`; ExecutionDigest string `json:"executionDigest"`
 	Limits Limits `json:"limits"`
+	Isolation Isolation `json:"isolation"`
 }
 type Attestation struct {
 	ApprovalID string `json:"approvalId"`; ResourceID string `json:"resourceId"`; ExecutionDigest string `json:"executionDigest"`
@@ -131,7 +133,7 @@ func (s *Server) validate(r Request) error {
 	if !revRE.MatchString(r.SourceRevision)||!shaRE.MatchString(r.SourceBundleSHA256)||r.ImageDigest!=s.image||!shaRE.MatchString(strings.TrimPrefix(r.ImageDigest,"sha256:")){return errors.New("PINNED_INPUT_INVALID")}
 	if r.Operation!="test"&&r.Operation!="build"&&r.Operation!="lint"{return errors.New("OPERATION_NOT_ALLOWED")}
 	l:=r.Limits; if l.CPUMillis<100||l.CPUMillis>4000||l.MemoryMiB<128||l.MemoryMiB>8192||l.PIDs<16||l.PIDs>512||l.TimeoutSeconds<1||l.TimeoutSeconds>900||l.DiskMiB<128||l.DiskMiB>4096{return errors.New("LIMITS_INVALID")}
-	if r.ResourceID==""||len(r.ResourceID)>256{return errors.New("RESOURCE_INVALID")}
+	if r.ResourceID==""||len(r.ResourceID)>256{return errors.New("RESOURCE_INVALID")}; i:=r.Isolation; if i.Profile!="agenthub-untrusted-v1"||i.NetworkEgress||i.ReadOnlyRootFilesystem||i.HostMounts||i.Privileged||!i.AllCapabilitiesDropped{return errors.New("ISOLATION_PROFILE_MISMATCH")}
 	return nil
 }
 func (s *Server) persist(id string, rec Record) error {
