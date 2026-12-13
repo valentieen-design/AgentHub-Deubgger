@@ -162,7 +162,7 @@ func cleanupStaleJobs(state string) error {
 }
 func (s *Server) persist(id string, rec Record) error {
 	b,e:=json.Marshal(rec); if e!=nil{return e}; tmp:=filepath.Join(s.state,id+".tmp"); dst:=filepath.Join(s.state,id+".json")
-	f,e:=os.OpenFile(tmp,os.O_CREATE|os.O_TRUNC|os.O_WRONLY,0600); if e!=nil{return e}; if _,e=f.Write(b); e!=nil{f.Close();return e}; if e=f.Sync(); e!=nil{f.Close();return e}; if e=f.Close(); e!=nil{return e}; return os.Rename(tmp,dst)
+	f,e:=os.OpenFile(tmp,os.O_CREATE|os.O_TRUNC|os.O_WRONLY,0600); if e!=nil{return e}; if _,e=f.Write(b); e!=nil{f.Close();return e}; if e=f.Sync(); e!=nil{f.Close();return e}; if e=f.Close(); e!=nil{return e}; if e=os.Rename(tmp,dst);e!=nil{return e}; dir,e:=os.Open(s.state);if e!=nil{return e};defer dir.Close();return dir.Sync()
 }
 func (s *Server) run(ctx context.Context,r Request)(Response,error) {
 	job,err:=os.MkdirTemp(s.state,"job-"); if err!=nil{return Response{},err}; defer os.RemoveAll(job)
@@ -210,7 +210,7 @@ func (s *Server) handler(w http.ResponseWriter,r *http.Request) {
 	if e:=s.validate(req); e!=nil{http.Error(w,e.Error(),400);return}
 	if r.Header.Get("Idempotency-Key")!=req.ExecutionID{http.Error(w,"idempotency key mismatch",400);return}
 	select { case s.slots<-struct{}{}: defer func(){<-s.slots}(); default: http.Error(w,"runner capacity reached",429); return }
-	var raw any; b,_:=json.Marshal(req); _=json.Unmarshal(b,&raw); _ = raw; dg:=requestDigest(req); if req.ExecutionDigest==""||req.ExecutionDigest!=dg{http.Error(w,"execution digest mismatch",409);return}
+	dg:=requestDigest(req); if req.ExecutionDigest==""||req.ExecutionDigest!=dg{http.Error(w,"execution digest mismatch",409);return}
 	s.mu.Lock(); if old,ok:=s.records[req.ExecutionID]; ok { s.mu.Unlock(); if old.Digest!=dg{http.Error(w,"idempotency conflict",409);return}; if old.State=="completed"&&old.Response!=nil{w.Header().Set("Content-Type","application/json"); _=json.NewEncoder(w).Encode(old.Response);return}; http.Error(w,"execution outcome unknown; reconciliation required",409);return }
 	rec:=Record{TenantID:req.TenantID,Digest:dg,State:"running",UpdatedAt:time.Now().UTC().Format(time.RFC3339Nano)}; if e:=s.persist(req.ExecutionID,rec); e!=nil{s.mu.Unlock();http.Error(w,"state persistence failed",500);return}; s.records[req.ExecutionID]=rec; s.mu.Unlock()
 	resp,e:=s.run(r.Context(),req)
