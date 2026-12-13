@@ -33,6 +33,15 @@ const IMPLEMENTED: Partial<Record<DiagnosticDimension, {
       'Missing external module/type declaration diagnostics are excluded; this is not a complete project build.'
     ]
   },
+  D4_CONTROL_DATA_FLOW: {
+    id: 'intra-file-source-to-sink-dataflow',
+    requiredTools: ['typescript-ast', 'bounded-source-retrieval'],
+    evidenceTypes: ['taint_flow_finding', 'source_to_sink_path', 'source_location'],
+    limitations: [
+      'Experimental intra-file taint heuristic; no full CFG, call graph, interprocedural propagation or symbolic execution.',
+      'Sanitizer recognition is incomplete and findings require human review.'
+    ]
+  },
   D10_CRYPTOGRAPHY: {
     id: 'static-cryptography-pattern-audit',
     requiredTools: ['bounded-source-retrieval', 'cryptographic-pattern-rules'],
