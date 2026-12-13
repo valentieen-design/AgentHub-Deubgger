@@ -94,6 +94,34 @@ try {
     "INSERT INTO diagnostic_runs (id, tenant_id, project_id, source_revision, status, policy_version) VALUES ($1,$2,$3,$4,'succeeded','integration-v1')",
     [dispatchRunId, tenantId, projectId, 'a'.repeat(40)]
   );
+  const patchConnectionId = '12121212-1212-4121-8121-121212121212';
+  const patchExecutionId = '13131313-1313-4131-8131-131313131313';
+  const patchWorkItemId = '14141414-1414-4141-8141-141414141414';
+  await pool.query(
+    `INSERT INTO repository_connections
+      (id,tenant_id,project_id,provider,external_repo_id,display_name,default_branch,credential_reference)
+     VALUES($1,$2,$3,'github','123456','integration/repo','main','github-app-installation://789')`,
+    [patchConnectionId,tenantId,projectId]
+  );
+  await pool.query(
+    `INSERT INTO work_items(id,tenant_id,run_id,kind,status,payload)
+     VALUES($1,$2,$3,'repository_patch','queued','{}'::jsonb)`,
+    [patchWorkItemId,tenantId,dispatchRunId]
+  );
+  const patchIntent = { executionId:patchExecutionId, baseCommitSha:'a'.repeat(40), patchDigest:'b'.repeat(64) };
+  await pool.query(
+    `INSERT INTO repository_patch_executions
+      (execution_id,tenant_id,run_id,work_item_id,repository_connection_id,approval_id,resource_id,
+       repository_id,installation_id,base_commit_sha,branch_name,patch_digest,immutable_intent)
+     VALUES($1,$2,$3,$4,$5,$6,$7,'123456','789',$8,$9,$10,$11::jsonb)`,
+    [patchExecutionId,tenantId,dispatchRunId,patchWorkItemId,patchConnectionId,dispatchApprovalId,
+      'patch-resource','a'.repeat(40),'agenthub/'+patchExecutionId,'b'.repeat(64),JSON.stringify(patchIntent)]
+  );
+  await pool.query(
+    `INSERT INTO repository_patch_execution_events(execution_id,tenant_id,from_state,to_state,metadata)
+     VALUES($1,$2,NULL,'prepared','{}'::jsonb)`,
+    [patchExecutionId,tenantId]
+  );
   const dispatchIntent = { executionId: dispatchExecutionId, operation: 'test', sourceRevision: 'a'.repeat(40), sourceBundleSha256: 'b'.repeat(64) };
   await pool.query(
     `INSERT INTO sandbox_execution_dispatches
@@ -115,6 +143,7 @@ try {
   await pool.query('GRANT USAGE ON SCHEMA public TO agenthub_tenant_rls_test');
   await pool.query('GRANT SELECT ON projects TO agenthub_tenant_rls_test');
   await pool.query('GRANT SELECT ON sandbox_execution_dispatches TO agenthub_tenant_rls_test');
+  await pool.query('GRANT SELECT ON repository_patch_executions TO agenthub_tenant_rls_test');
 
   const rlsClient = await pool.connect();
   try {
@@ -129,9 +158,13 @@ try {
     assert.deepEqual(tenantB.rows.map((row) => row.id), [otherProjectId], 'RLS tenant context must switch visible tenant');
     const tenantBDispatches = await rlsClient.query('SELECT execution_id FROM sandbox_execution_dispatches');
     assert.equal(tenantBDispatches.rowCount, 0, 'dispatch ledger RLS must hide another tenant');
+    const tenantBPatches = await rlsClient.query('SELECT execution_id FROM repository_patch_executions');
+    assert.equal(tenantBPatches.rowCount, 0, 'patch ledger RLS must hide another tenant');
     await rlsClient.query("SELECT set_config('app.tenant_id', $1, false)", [tenantId]);
     const tenantADispatches = await rlsClient.query('SELECT execution_id FROM sandbox_execution_dispatches');
     assert.deepEqual(tenantADispatches.rows.map((row) => row.execution_id), [dispatchExecutionId], 'dispatch ledger RLS must expose only the active tenant');
+    const tenantAPatches = await rlsClient.query('SELECT execution_id FROM repository_patch_executions');
+    assert.deepEqual(tenantAPatches.rows.map(row => row.execution_id), [patchExecutionId], 'patch ledger RLS must expose only the active tenant');
   } finally {
     await rlsClient.query('RESET ROLE');
     rlsClient.release();
@@ -175,6 +208,25 @@ try {
     pool.query("UPDATE sandbox_execution_dispatches SET immutable_intent = '{}'::jsonb WHERE execution_id = $1", [dispatchExecutionId]),
     /SANDBOX_DISPATCH_INTENT_IMMUTABLE/
   );
+  const patchStart = await pool.query(
+    "SELECT public.transition_repository_patch_execution($1,$2,ARRAY['prepared']::text[],'applying',$3::jsonb) AS changed",
+    [patchExecutionId,tenantId,JSON.stringify({attempt:1})]
+  );
+  assert.equal(patchStart.rows[0].changed,true,'prepared patch must enter applying');
+  const patchComplete = await pool.query(
+    "SELECT public.transition_repository_patch_execution($1,$2,ARRAY['applying']::text[],'completed',$3::jsonb) AS changed",
+    [patchExecutionId,tenantId,JSON.stringify({commitSha:'c'.repeat(40)})]
+  );
+  assert.equal(patchComplete.rows[0].changed,true,'patch commit must complete');
+  const patchReplay = await pool.query(
+    "SELECT public.transition_repository_patch_execution($1,$2,ARRAY['applying']::text[],'completed',$3::jsonb) AS changed",
+    [patchExecutionId,tenantId,JSON.stringify({commitSha:'c'.repeat(40)})]
+  );
+  assert.equal(patchReplay.rows[0].changed,false,'completed patch cannot complete twice');
+  await assert.rejects(
+    pool.query("UPDATE repository_patch_executions SET immutable_intent='{}'::jsonb WHERE execution_id=$1",[patchExecutionId]),
+    /REPOSITORY_PATCH_INTENT_IMMUTABLE/
+  );
 
   const raceApproval = await createApproval('approved', new Date(Date.now() + 60_000));
   const raceResults = await Promise.all([
@@ -211,7 +263,7 @@ try {
   const wrongDigest = await createApproval('approved', new Date(Date.now() + 60_000));
   assert.equal(await consume(wrongDigest, { executionDigest: 'not-a-sha256-digest' }), false, 'invalid execution digest must be denied');
 
-  process.stdout.write('PostgreSQL integration checks passed: tenant RLS isolation, dispatch ledger isolation, immutable dispatch intent, retry/reconciliation transitions, terminal idempotency, approval concurrency, one-time use, expiry, decision state, action/resource/digest binding, audit event and worker grants.\\n');
+  process.stdout.write('PostgreSQL integration checks passed: tenant RLS isolation, dispatch and patch ledger isolation, immutable execution intents, retry/reconciliation transitions, terminal idempotency, approval concurrency, one-time use, expiry, decision state, action/resource/digest binding, audit event and worker grants.\\n');
 } finally {
   await pool.query('DELETE FROM tenants WHERE id = $1 OR id = $2', [tenantId, otherTenantId]).catch(() => undefined);
   await pool.end();
