@@ -126,3 +126,17 @@ test('sandbox does not retry a consumed grant after dispatch failure', async () 
   await assert.rejects(executeApprovedSandbox(request, config, deps), /SANDBOX_DISPATCH_FAILED_GRANT_CONSUMED/);
   assert.deepEqual(deps.calls, ['approval', 'dispatch']);
 });
+
+test('sandbox rejects artifact hosts outside the configured allowlist', async () => {
+  const deps = dependencies();
+  await assert.rejects(
+    executeApprovedSandbox({ ...request, sourceBundleUrl: 'https://attacker.example.test/source.tar' }, config, deps),
+    /SANDBOX_SOURCE_URL_MUST_USE_HTTPS/
+  );
+  assert.deepEqual(deps.calls, []);
+});
+
+test('sandbox rejects oversized attestation bodies', async () => {
+  const deps = dependencies(true, async () => new Response('x'.repeat(16_385), { status: 200 }));
+  await assert.rejects(executeApprovedSandbox(request, config, deps), /SANDBOX_ATTESTATION_UNREADABLE|SANDBOX_ATTESTATION_TOO_LARGE/);
+});
