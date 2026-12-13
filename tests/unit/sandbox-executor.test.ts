@@ -131,7 +131,7 @@ test('sandbox rejects artifact hosts outside the configured allowlist', async ()
   const deps = dependencies();
   await assert.rejects(
     executeApprovedSandbox({ ...request, sourceBundleUrl: 'https://attacker.example.test/source.tar' }, config, deps),
-    /SANDBOX_SOURCE_URL_MUST_USE_HTTPS/
+    /SANDBOX_SOURCE_URL_NOT_ALLOWLISTED/
   );
   assert.deepEqual(deps.calls, []);
 });
