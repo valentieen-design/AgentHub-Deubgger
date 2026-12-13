@@ -201,11 +201,12 @@ async function executeDiagnostic(item: WorkItem): Promise<void> {
         workItemId: item.id, ...evidence
       });
       await client.query(
-        `INSERT INTO evidence_objects (tenant_id, run_id, kind, object_uri, sha256, metadata, payload)
-         VALUES ($1, $2, 'diagnostic_result', $3, $4, $5::jsonb, $6::jsonb)`,
+        `INSERT INTO evidence_objects (tenant_id, run_id, kind, object_uri, sha256, metadata, payload, payload_canonical, payload_digest_sha256)
+         VALUES ($1, $2, 'diagnostic_result', $3, $4, $5::jsonb, $6::jsonb, $7, $8)`,
         [item.tenant_id, item.run_id, `postgres://diagnostic_run_events/${eventId}`, evidence.sha256,
          JSON.stringify({ eventId, adapter: evidence.adapter, dimension: evidence.dimension, check: evidence.check }),
-         JSON.stringify(evidence)]
+         JSON.stringify(evidence), JSON.stringify(evidence),
+         createHash('sha256').update(JSON.stringify(evidence)).digest('hex')]
       );
       dimensions.push({ dimension: evidence.dimension, outcome: evidence.outcome });
     }
@@ -217,11 +218,12 @@ async function executeDiagnostic(item: WorkItem): Promise<void> {
         outputs: supervision.outputs.map(({ taskId, agentId, output }) => ({ taskId, agentId, output }))
       });
       await client.query(
-        `INSERT INTO evidence_objects (tenant_id, run_id, kind, object_uri, sha256, metadata, payload)
-         VALUES ($1, $2, 'agent_analysis', $3, $4, $5::jsonb, $6::jsonb)`,
+        `INSERT INTO evidence_objects (tenant_id, run_id, kind, object_uri, sha256, metadata, payload, payload_canonical, payload_digest_sha256)
+         VALUES ($1, $2, 'agent_analysis', $3, $4, $5::jsonb, $6::jsonb, $7, $8)`,
         [item.tenant_id, item.run_id, `postgres://diagnostic_run_events/${eventId}`, analysisDigest,
          JSON.stringify({ eventId, provider: supervision.model.provider, model: supervision.model.name, taskCount: supervision.outputs.length }),
-         JSON.stringify(supervision)]
+         JSON.stringify(supervision), JSON.stringify(supervision),
+         createHash('sha256').update(JSON.stringify(supervision)).digest('hex')]
       );
     } else {
       await appendEvent(client, item.tenant_id, item.run_id,
