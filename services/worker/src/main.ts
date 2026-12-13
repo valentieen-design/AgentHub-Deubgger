@@ -802,6 +802,20 @@ async function reconcileSandboxDispatches(): Promise<void> {
               executionId:row.execution_id,evidenceDigest:digest,exitCode:remote.attestation.exitCode
             });
           }
+          const queueClosed = await client.query(
+            `UPDATE work_items
+             SET status='completed',lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
+                 last_error_code=NULL,updated_at=now()
+             WHERE id=$1 AND tenant_id=$2
+               AND (status IN ('queued','dead_letter')
+                 OR (status='leased' AND lease_expires_at <= now()))`,
+            [row.work_item_id,row.tenant_id]
+          );
+          if (queueClosed.rowCount) {
+            await appendEvent(client,row.tenant_id,row.run_id,'worker.reconciled_completed',{
+              workItemId:row.work_item_id,executionId:row.execution_id,evidenceDigest:digest
+            });
+          }
           await client.query(
             `UPDATE sandbox_execution_dispatches
              SET reconciliation_attempts=reconciliation_attempts+1,last_reconciled_at=now(),
