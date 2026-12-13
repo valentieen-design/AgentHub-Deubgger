@@ -245,7 +245,7 @@ export async function applyApprovedRepositoryPatch(input: ApprovedRepositoryPatc
     for (const file of input.files) {
       const bytes = Buffer.from(file.content, 'utf8');
       const expectedBlob = createHash('sha1')
-        .update(Buffer.concat([Buffer.from(`blob ${bytes.length}\\0`), bytes])).digest('hex');
+        .update(Buffer.concat([Buffer.from('blob ' + bytes.length + '\0'), bytes])).digest('hex');
       if (existingBlobs.get(file.path) !== expectedBlob) {
         throw new Error('PATCH_BRANCH_CONTENT_MISMATCH');
       }
