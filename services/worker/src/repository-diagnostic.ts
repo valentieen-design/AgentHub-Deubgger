@@ -14,6 +14,7 @@ export function createRepositoryInventory(snapshot: GitHubRepositorySnapshot) {
     .map(([extension, count]) => ({ extension, fileCount: count }));
   const manifest = {
     adapter: 'github-repository-inventory',
+    dimensionMappingVersion: 'agenthub-12d-v1',
     dimension: 'D1',
     check: 'repository_tree_inventory',
     outcome: snapshot.fileCount > 0 ? 'passed' : 'failed',
