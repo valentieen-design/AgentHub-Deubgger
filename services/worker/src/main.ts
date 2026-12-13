@@ -534,13 +534,17 @@ async function retry(item: WorkItem, error: unknown): Promise<void> {
       );
     }
     const delay = Math.min(300, 2 ** Math.min(item.attempts, 8));
+    const terminalPatchError = item.kind === 'repository_patch'
+      && ['PATCH_APPROVAL_DENIED','PATCH_DIGEST_MISMATCH','PATCH_IMMUTABLE_BINDING_INVALID',
+          'PATCH_REPOSITORY_OR_BASE_REVISION_MISMATCH','PATCH_FILE_PATH_OR_CONTENT_REJECTED']
+        .some(marker => code.includes(marker));
     const result = await client.query<{ status: string }>(
-      `UPDATE work_items SET status = CASE WHEN attempts >= max_attempts THEN 'dead_letter' ELSE 'queued' END,
+      `UPDATE work_items SET status = CASE WHEN attempts >= max_attempts OR $5::boolean THEN 'dead_letter' ELSE 'queued' END,
          available_at = now() + ($3::text || ' seconds')::interval,
          lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
          last_error_code = $4, updated_at = now()
        WHERE id = $1 AND status = 'leased' AND lease_token = $2::uuid RETURNING status`,
-      [item.id, item.lease_token, delay, code]
+      [item.id, item.lease_token, delay, code, terminalPatchError]
     );
     if (result.rows[0]?.status === 'dead_letter') {
       await client.query(
