@@ -78,7 +78,7 @@ export class DiagnosticRunsController {
         [principal.tenantId, projectId, revision.trim()],
       );
       const run = created.rows[0];
-      await enqueueDiagnosticRun(client, { tenantId: principal.tenantId, runId: run.id, sourceRevision: run.source_revision, repositoryConnectionId: repositoryConnectionId as string | undefined });
+      await enqueueDiagnosticRun(client, { tenantId: principal.tenantId, runId: run.id, sourceRevision: run.source_revision, ...(typeof repositoryConnectionId === 'string' ? { repositoryConnectionId } : {}) });
       await client.query(
         'INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, decision, details) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)',
         [principal.tenantId, membership.userId, 'diagnostic_run.create', 'diagnostic_run', run.id, 'allowed', JSON.stringify({ projectId, sourceRevision: run.source_revision, repositoryConnectionId: repositoryConnectionId ?? null })],
