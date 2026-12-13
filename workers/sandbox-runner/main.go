@@ -220,10 +220,11 @@ func main() {
 	if st,e:=os.Stat(filepath.Join(s.rootfs,".agenthub-image-digest"));e!=nil||!st.Mode().IsRegular(){panic("RUNNER_ROOTFS_DIGEST_MARKER_MISSING")}
 	marker,_:=os.ReadFile(filepath.Join(s.rootfs,".agenthub-image-digest"));if strings.TrimSpace(string(marker))!=s.image{panic("RUNNER_ROOTFS_DIGEST_MISMATCH")}; tree,e:=treeHash(s.rootfs);if e!=nil||tree!=s.rootfsHash{panic("RUNNER_ROOTFS_TREE_HASH_MISMATCH")}
 	if st,e:=os.Stat(s.runsc);e!=nil||st.Mode()&0111==0{panic("GVisor_RUNSC_REQUIRED")}; if _,e:=os.Stat("/sys/fs/cgroup/cgroup.controllers");e!=nil{panic("CGROUP_V2_REQUIRED")}; if out,e:=exec.Command(s.runsc,"--version").CombinedOutput();e!=nil{panic("GVisor_RUNSC_VERSION_CHECK_FAILED: "+string(out))}
-	if e:=os.MkdirAll(s.state,0700);e!=nil{panic(e)}; _=os.Chmod(s.state,0700)
+	if e:=os.MkdirAll(s.state,0700);e!=nil{panic(e)}; _=os.Chmod(s.state,0700); if e:=cleanupStaleJobs(s.state);e!=nil{panic("RUNNER_STALE_JOB_CLEANUP_FAILED: "+e.Error())}
 	entries,_:=os.ReadDir(s.state);for _,entry:=range entries{if !strings.HasSuffix(entry.Name(),".json"){continue};data,e:=os.ReadFile(filepath.Join(s.state,entry.Name()));if e!=nil{panic(e)};var rec Record;if e=json.Unmarshal(data,&rec);e!=nil{panic("RUNNER_STATE_CORRUPT")};if rec.State=="running"{rec.State="unknown";rec.UpdatedAt=time.Now().UTC().Format(time.RFC3339Nano);id:=strings.TrimSuffix(entry.Name(),".json");if e=s.persist(id,rec);e!=nil{panic(e)}};s.records[strings.TrimSuffix(entry.Name(),".json")]=rec}
 	mux:=http.NewServeMux();mux.HandleFunc("/v1/executions",s.handler)
 	addr:=get("RUNNER_LISTEN_ADDR","127.0.0.1:8443"); bindHost,_,bindErr:=net.SplitHostPort(addr); if bindErr!=nil{panic("RUNNER_LISTEN_ADDR_INVALID")}; bindIP:=net.ParseIP(bindHost); if bindHost!="localhost"&&(bindIP==nil||!bindIP.IsLoopback()){panic("RUNNER_MUST_BIND_LOOPBACK_BEHIND_PRIVATE_TLS_PROXY")}
 	server:=&http.Server{Addr:addr,Handler:mux,ReadHeaderTimeout:5*time.Second,ReadTimeout:15*time.Second,WriteTimeout:950*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16*1024}
-	signalChannel:=make(chan os.Signal,1); signal.Notify(signalChannel,syscall.SIGINT,syscall.SIGTERM); go func(){<-signalChannel; shutdown,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel();if e:=server.Shutdown(shutdown);e!=nil{_=server.Close()}}()\n\tif e:=server.ListenAndServe();e!=nil&&e!=http.ErrServerClosed{panic(e)}
+	signalChannel:=make(chan os.Signal,1); signal.Notify(signalChannel,syscall.SIGINT,syscall.SIGTERM); go func(){<-signalChannel; shutdown,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel();if e:=server.Shutdown(shutdown);e!=nil{_=server.Close()}}()
+	if e:=server.ListenAndServe();e!=nil&&e!=http.ErrServerClosed{panic(e)}
 }
