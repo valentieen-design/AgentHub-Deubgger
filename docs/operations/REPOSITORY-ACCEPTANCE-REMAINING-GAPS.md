@@ -13,7 +13,7 @@ The repository currently contains:
 - Tenant-scoped API and console vertical slices for projects, repository connections, diagnostic runs, events, evidence metadata, governance approvals, operations and agent catalog.
 - PostgreSQL-backed durable work queue, lease/heartbeat/retry/dead-letter handling, and a dedicated worker process.
 - GitHub App source retrieval pinned to immutable commit revisions. Retrieved repository content is analysed as data; repository scripts are not run by the worker.
-- D1, D2, D10, D11 and D12 have experimental static adapters; D3–D9 remain unsupported. JSX accessibility is a separate cross-cutting heuristic, not D8 binary/ABI coverage. The canonical mapping follows the original AgentHub blueprint and ADR-0003.
+- D1–D4, D6–D8, and D10–D12 have experimental partial adapters. D5 runtime and D9 hardware/firmware remain unsupported. JSX accessibility is a separate cross-cutting heuristic, not D8 binary/ABI coverage. The canonical mapping follows the original AgentHub blueprint and ADR-0003.
 - Evidence payload digest verification, authenticated polling-backed SSE, and bounded evidence-only model specialist analysis.
 - Approval request/decision lifecycle and atomic approval consumption. Migration 0010 permits exact-intent replay only.
 - An approved sandbox API/queue/worker dispatch path, HTTPS remote client, bounded response reader, HMAC attestation verifier and runner contract.
@@ -24,7 +24,7 @@ A green CI run proves only the paths exercised by CI. It does not prove a live i
 
 ### 1. Remote sandbox service — blocked on a real isolation host
 
-The worker client is present; the runner daemon is not. Do not add a local shell, Docker socket, shared-host process or privileged worker fallback.
+The worker client is present; the runner daemon is not. No untrusted source has been executed by this platform. Do not add a local shell, Docker socket, shared-host process or privileged worker fallback.
 
 The separate runner service must implement the contract in `workers/sandbox-runner/README.md` and must be independently security-tested. Minimum acceptance:
 - Disposable Firecracker/KVM microVM or independently reviewed equivalent isolation boundary.
@@ -76,9 +76,9 @@ Before adding mutation:
 
 ### 4. Capability completeness
 
-The original AgentHub blueprint and TypeScript contract are now the canonical 12D mapping. The repository architecture note and evidence labels have been aligned. Experimental source adapters currently cover D1 repository inventory, D2 TypeScript/JavaScript syntax, D10 static cryptographic API patterns, D11 static temporal patterns and D12 static infrastructure/security checks. Accessibility remains a separate cross-cutting quality heuristic.
+The original AgentHub blueprint and TypeScript contract are now the canonical 12D mapping. The repository architecture note, capability registry and evidence labels have been aligned. Experimental partial adapters cover D1 repository inventory, D2 TypeScript/JavaScript syntax, D3 bounded semantic type analysis, D4 intra-file source-to-sink taint heuristics, D6 static async-ordering checks, D7 same-file resource lifecycle heuristics, D8 binary-header metadata inspection, D10 static cryptographic API patterns, D11 static temporal patterns and D12 static infrastructure/security checks. Accessibility remains a separate cross-cutting quality heuristic.
 
-D3 semantics/types, D4 control/data flow, D5 runtime, D6 concurrency/distribution, D7 memory/resources, D8 binary/ABI and D9 hardware/firmware remain unsupported. D10 and D11 static heuristics are not known-answer cryptographic testing, constant-time analysis, clock telemetry or distributed temporal verification. D12 is not a live cloud/IAM/network audit. Each registry entry must state experimental/unsupported status and limitations; names alone are not implementation.
+D5 runtime and D9 hardware/firmware remain unsupported. The experimental D3/D4/D6/D7/D8 adapters are partial: they do not provide full project semantic analysis, interprocedural dataflow, runtime execution, race detection, heap profiling, disassembly or ABI compatibility. D10 and D11 static heuristics are not known-answer cryptographic testing, constant-time analysis, clock telemetry or distributed temporal verification. D12 is not a live cloud/IAM/network audit. Each registry entry must state experimental/unsupported status and limitations; names alone are not implementation.
 
 APEX modality runners remain unimplemented. MAML internals remain blocked on the authoritative MAML source specification. Do not claim either is integrated.
 
