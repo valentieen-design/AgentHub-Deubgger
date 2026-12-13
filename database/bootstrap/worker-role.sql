@@ -20,6 +20,14 @@ GRANT USAGE, SELECT ON SEQUENCE sandbox_execution_dispatch_events_id_seq TO agen
 GRANT EXECUTE ON FUNCTION public.transition_sandbox_dispatch(uuid, uuid, text[], text, jsonb)
   TO agenthub_worker;
 
+-- Approved repository patch proposal ledger. The worker can update only the
+-- execution state and append transition events; it cannot mutate immutable intent.
+GRANT SELECT, UPDATE ON TABLE repository_patch_executions TO agenthub_worker;
+GRANT INSERT ON TABLE repository_patch_execution_events TO agenthub_worker;
+GRANT USAGE, SELECT ON SEQUENCE repository_patch_execution_events_id_seq TO agenthub_worker;
+GRANT EXECUTE ON FUNCTION public.transition_repository_patch_execution(uuid, uuid, text[], text, jsonb)
+  TO agenthub_worker;
+
 -- Read run state and repository linkage; update run lifecycle status.
 GRANT SELECT, UPDATE ON TABLE diagnostic_runs TO agenthub_worker;
 GRANT SELECT ON TABLE repository_connections TO agenthub_worker;
