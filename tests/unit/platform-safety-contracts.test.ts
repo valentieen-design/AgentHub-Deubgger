@@ -7,20 +7,22 @@ import { evaluateRepair } from '../../services/debugger/src/repair-gate';
 
 test('policy denies cross-tenant access at every autonomy level', () => {
   for (const autonomy of ['A0','A1','A2','A3','A4'] as const) {
-    const result = evaluatePolicy({ tenantId: 'tenant-a', resourceTenantId: 'tenant-b', actorId: 'actor', action: 'read', autonomy, policyVersion: 'test-v1' });
+    const result = evaluatePolicy({ tenantId: 'tenant-a', resourceTenantId: 'tenant-b', actorId: 'actor', action: 'read', autonomy, policyVersion: 'test-v2' });
     assert.equal(result.allowed, false);
   }
 });
 
-test('policy requires explicit approval for repository writes', () => {
-  const context = { tenantId: 'tenant-a', resourceTenantId: 'tenant-a', actorId: 'actor', action: 'repository_write' as const, autonomy: 'A2' as const, policyVersion: 'test-v1' };
+test('repository write approval is bound to tenant, actor, action, resource and expiry', () => {
+  const context = { tenantId: 'tenant-a', resourceTenantId: 'tenant-a', resourceId: 'repo-1', actorId: 'actor', action: 'repository_write' as const, autonomy: 'A4' as const, policyVersion: 'test-v2' };
   assert.equal(evaluatePolicy(context).requiresApproval, true);
-  assert.equal(evaluatePolicy(context).allowed, false);
-  assert.equal(evaluatePolicy({ ...context, approvedBy: 'reviewer' }).allowed, true);
+  const approval = { id: 'approval-1', tenantId: 'tenant-a', approverId: 'reviewer', action: 'repository_write' as const, resourceId: 'repo-1', expiresAt: new Date(Date.now() + 60_000).toISOString() };
+  assert.equal(evaluatePolicy({ ...context, approval }).allowed, true);
+  assert.equal(evaluatePolicy({ ...context, approval: { ...approval, approverId: 'actor' } }).allowed, false);
+  assert.equal(evaluatePolicy({ ...context, approval: { ...approval, resourceId: 'other-repo' } }).allowed, false);
 });
 
 test('policy always denies production deployment and raw secret reads', () => {
-  const base = { tenantId: 'tenant-a', resourceTenantId: 'tenant-a', actorId: 'actor', autonomy: 'A4' as const, policyVersion: 'test-v1' };
+  const base = { tenantId: 'tenant-a', resourceTenantId: 'tenant-a', actorId: 'actor', autonomy: 'A4' as const, policyVersion: 'test-v2' };
   assert.equal(evaluatePolicy({ ...base, action: 'production_deploy' }).allowed, false);
   assert.equal(evaluatePolicy({ ...base, action: 'secret_read' }).allowed, false);
 });
