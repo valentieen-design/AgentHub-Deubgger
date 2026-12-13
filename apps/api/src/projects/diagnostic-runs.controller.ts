@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Controller,
   ForbiddenException,
   Get,
@@ -15,7 +16,7 @@ import {
 import { OidcAuthGuard } from '../auth/oidc-auth.guard';
 import { AuthenticatedRequest } from '../auth/auth.types';
 import { DatabaseService } from '../database/database.service';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { cancelQueuedWorkForRun, enqueueDiagnosticRun } from '../work-queue/postgres-queue';
 import { createDiagnosticEventStream } from './diagnostic-event-stream';
 
@@ -92,6 +93,94 @@ export class DiagnosticRunsController {
         [principal.tenantId, membership.userId, 'diagnostic_run.create', 'diagnostic_run', run.id, 'allowed', JSON.stringify({ projectId, sourceRevision: run.source_revision, repositoryConnectionId: repositoryConnectionId ?? null })],
       );
       return { run };
+    });
+  }
+
+
+  @Post(':runId/sandbox-execution')
+  async createSandboxExecution(
+    @Req() request: AuthenticatedRequest,
+    @Param('projectId') projectId: string,
+    @Param('runId') runId: string,
+    @Body() body: unknown,
+  ) {
+    const principal = this.principal(request);
+    this.assertUuid(projectId, 'INVALID_PROJECT_ID');
+    this.assertUuid(runId, 'INVALID_RUN_ID');
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new BadRequestException('INVALID_SANDBOX_EXECUTION_BODY');
+    }
+    const input = body as Record<string, unknown>;
+    if (typeof input.approvalId !== 'string' || !UUID.test(input.approvalId)) {
+      throw new BadRequestException('INVALID_SANDBOX_APPROVAL_ID');
+    }
+    if (typeof input.sourceBundleUrl !== 'string' || input.sourceBundleUrl.length > 2048) {
+      throw new BadRequestException('INVALID_SOURCE_BUNDLE_URL');
+    }
+    let sourceUrl: URL;
+    try { sourceUrl = new URL(input.sourceBundleUrl); } catch { throw new BadRequestException('INVALID_SOURCE_BUNDLE_URL'); }
+    if (sourceUrl.protocol !== 'https:' || sourceUrl.username || sourceUrl.password) {
+      throw new BadRequestException('SOURCE_BUNDLE_URL_MUST_USE_HTTPS');
+    }
+    if (typeof input.sourceBundleSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(input.sourceBundleSha256)) {
+      throw new BadRequestException('INVALID_SOURCE_BUNDLE_DIGEST');
+    }
+    if (input.operation !== 'test' && input.operation !== 'build' && input.operation !== 'lint') {
+      throw new BadRequestException('SANDBOX_OPERATION_NOT_ALLOWED');
+    }
+
+    return this.database.withTenant(principal, async (client, membership) => {
+      if (!['owner', 'admin', 'engineer'].includes(membership.role)) {
+        throw new ForbiddenException('SANDBOX_EXECUTION_FORBIDDEN');
+      }
+      const runResult = await client.query(
+        `SELECT id, source_revision, status FROM diagnostic_runs
+         WHERE tenant_id = $1 AND project_id = $2 AND id = $3 FOR UPDATE`,
+        [principal.tenantId, projectId, runId],
+      );
+      const run = runResult.rows[0];
+      if (!run) throw new NotFoundException('DIAGNOSTIC_RUN_NOT_FOUND');
+      if (run.status !== 'succeeded') throw new ConflictException('SANDBOX_EXECUTION_REQUIRES_SUCCESSFUL_DIAGNOSTIC_RUN');
+
+      const resourceId = 'run:' + runId;
+      const approval = await client.query(
+        `SELECT id FROM governance_approvals
+         WHERE tenant_id = $1 AND id = $2 AND action = 'sandbox_execute'
+           AND resource_id = $3 AND status = 'approved'
+           AND expires_at > now() AND consumed_at IS NULL
+         FOR UPDATE`,
+        [principal.tenantId, input.approvalId, resourceId],
+      );
+      if (!approval.rowCount) throw new ConflictException('VALID_SANDBOX_APPROVAL_REQUIRED');
+
+      const executionId = randomUUID();
+      const payload = {
+        approvalId: input.approvalId,
+        executionId,
+        resourceId,
+        projectId,
+        sourceRevision: run.source_revision,
+        sourceBundleUrl: sourceUrl.toString(),
+        sourceBundleSha256: input.sourceBundleSha256,
+        operation: input.operation,
+      };
+      const inserted = await client.query(
+        `INSERT INTO work_items (tenant_id, run_id, kind, status, payload)
+         VALUES ($1, $2, 'sandbox_execute', 'queued', $3::jsonb)
+         ON CONFLICT (tenant_id, run_id, kind) DO NOTHING
+         RETURNING id`,
+        [principal.tenantId, runId, JSON.stringify(payload)],
+      );
+      if (!inserted.rowCount) throw new ConflictException('SANDBOX_EXECUTION_ALREADY_QUEUED_FOR_RUN');
+      await client.query(
+        `INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, decision, details)
+         VALUES ($1, $2, 'sandbox.execution.requested', 'diagnostic_run', $3, 'queued', $4::jsonb)`,
+        [principal.tenantId, membership.userId, runId, JSON.stringify({
+          executionId, approvalId: input.approvalId, operation: input.operation,
+          sourceBundleSha256: input.sourceBundleSha256,
+        })],
+      );
+      return { execution: { id: executionId, workItemId: inserted.rows[0].id, status: 'queued' } };
     });
   }
 
