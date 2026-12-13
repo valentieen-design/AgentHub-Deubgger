@@ -571,18 +571,24 @@ async function retry(item: WorkItem, error: unknown): Promise<void> {
     }
     if (result.rows[0]?.status === 'dead_letter' && item.kind === 'repository_patch'
       && typeof item.payload.executionId === 'string') {
-      const terminal = terminalPatchError;
-      await client.query(
-        `SELECT public.transition_repository_patch_execution(
-          $1::uuid,$2::uuid,$3::text[],$4::text,$5::jsonb
-        )`,
-        [
-          item.payload.executionId,item.tenant_id,
-          terminal ? ['prepared','applying'] : ['applying','unknown'],
-          terminal ? 'failed' : 'unknown',
-          JSON.stringify({ errorCode:code, workItemId:item.id, attempt:item.attempts })
-        ]
+      const patchState = await client.query<{ state: string }>(
+        'SELECT state FROM repository_patch_executions WHERE tenant_id=$1 AND execution_id=$2',
+        [item.tenant_id,item.payload.executionId]
       );
+      const currentState = patchState.rows[0]?.state;
+      if (currentState === 'prepared' || currentState === 'applying' || currentState === 'unknown') {
+        const terminal = terminalPatchError || currentState === 'prepared';
+        await client.query(
+          `SELECT public.transition_repository_patch_execution(
+            $1::uuid,$2::uuid,$3::text[],$4::text,$5::jsonb
+          )`,
+          [
+            item.payload.executionId,item.tenant_id,[currentState],
+            terminal ? 'failed' : 'unknown',
+            JSON.stringify({ errorCode:code, workItemId:item.id, attempt:item.attempts })
+          ]
+        );
+      }
     }
     if (result.rows[0]?.status === 'dead_letter') {
       await appendEvent(client, item.tenant_id, item.run_id, 'worker.dead_letter', {
