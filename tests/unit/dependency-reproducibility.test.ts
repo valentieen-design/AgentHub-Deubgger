@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inspectDependencyReproducibility } from '../../services/worker/src/dependency-reproducibility';
 
-test('D5 accepts a pinned pnpm manager with its matching lockfile', () => {
+test('D12 accepts a pinned pnpm manager with its matching lockfile', () => {
   const result = inspectDependencyReproducibility([
     {
       path: 'package.json',
@@ -15,14 +15,14 @@ test('D5 accepts a pinned pnpm manager with its matching lockfile', () => {
       content: 'lockfileVersion: 9.0\nsettings:\n  autoInstallPeers: true\n'
     }
   ]);
-  assert.equal(result.dimension, 'D5');
+  assert.equal(result.dimension, 'D12');
   assert.equal(result.outcome, 'passed');
   assert.equal(result.lockfilesFound.length, 1);
   assert.equal(result.findings.length, 0);
   assert.match(result.sha256, /^[a-f0-9]{64}$/);
 });
 
-test('D5 flags missing lockfiles and multiple lockfile formats', () => {
+test('D12 flags missing lockfiles and multiple lockfile formats', () => {
   const missing = inspectDependencyReproducibility([{
     path: 'package.json',
     sha: 'c'.repeat(40),
@@ -40,7 +40,7 @@ test('D5 flags missing lockfiles and multiple lockfile formats', () => {
   assert.ok(multiple.findings.some(item => item.code === 'PACKAGE_MANAGER_LOCKFILE_MISMATCH'));
 });
 
-test('D5 fails malformed npm lockfiles', () => {
+test('D12 fails malformed npm lockfiles', () => {
   const result = inspectDependencyReproducibility([{
     path: 'package-lock.json',
     sha: 'f'.repeat(40),
