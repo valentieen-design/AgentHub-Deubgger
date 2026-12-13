@@ -161,6 +161,7 @@ export async function applyApprovedRepositoryPatch(input: ApprovedRepositoryPatc
   branchName: string;
   commitSha: string;
   changedFiles: number;
+  repositoryFullName: string;
 }> {
   if (!/^\\d{1,20}$/.test(input.repositoryId) || !/^\\d{1,20}$/.test(input.installationId)) {
     throw new Error('INVALID_GITHUB_INSTALLATION_OR_REPOSITORY_ID');
@@ -236,7 +237,7 @@ export async function applyApprovedRepositoryPatch(input: ApprovedRepositoryPatc
       || existingCommit.parents[0]?.sha !== base.sha) {
       throw new Error('PATCH_BRANCH_ALREADY_EXISTS_WITH_DIFFERENT_COMMIT');
     }
-    return { branchName, commitSha: existing.object.sha, changedFiles: input.files.length };
+    return { branchName, commitSha: existing.object.sha, changedFiles: input.files.length, repositoryFullName: repository.full_name };
   }
-  return { branchName, commitSha: commit.sha, changedFiles: input.files.length };
+  return { branchName, commitSha: commit.sha, changedFiles: input.files.length, repositoryFullName: repository.full_name };
 }
