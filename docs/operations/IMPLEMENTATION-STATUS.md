@@ -1,14 +1,14 @@
 # Implementation status
 
 ## Implemented in the foundation branch
-- Next.js/React console with responsive control-plane navigation, immersive overview, animated system motif, keyboard command palette (⌘/Ctrl+K), module navigation, onboarding dialog and explicit local-preview/readiness states. The Projects module now uses OIDC access tokens to list and create real tenant-scoped projects, with loading, empty, error and create states. Sign-in/sign-out actions are exposed when OIDC is configured. Other module screens remain preview shells.
+- Next.js/React console with responsive control-plane navigation, immersive overview, animated system motif, keyboard command palette (⌘/Ctrl+K), module navigation, onboarding dialog and explicit local-preview/readiness states. The Projects module now uses OIDC access tokens to list/create tenant projects, connect GitHub repositories, queue diagnostics against a full pinned commit SHA, and inspect run lifecycle events and evidence metadata. Sign-in/sign-out actions are exposed when OIDC is configured. Other module screens remain preview shells.
 - NestJS API bootstrap with liveness and dependency readiness endpoints.
 - PostgreSQL connection pool, health check and transaction-safe tenant context helper.
 - Migration runner with advisory locking, checksums and transactional migration execution. Migrations have not yet been run against a provisioned database.
 - OIDC JWT verification using remote JWKS, issuer/audience/expiry checks and fail-closed configuration.
 - Tenant-scoped project list/create endpoints with membership and role checks, audit events and automated controller tests. Versioned API routes use the single global `/v1` prefix.
-- Tenant-scoped GitHub repository connection list/create endpoints. The API stores a GitHub App installation reference, never an installation token or private key.
-- Diagnostic-run create/list/detail/cancel API, tenant-checked lifecycle event retrieval and tenant-checked evidence metadata retrieval. Runs may be pinned to a project repository connection; the connection ID is included in the durable job payload. Run creation and durable queue insertion share one database transaction; cancellation updates the run, cancels queued/leased work and records an audit event.
+- Tenant-scoped GitHub repository connection list/create endpoints and Projects UI forms. The API stores a GitHub App installation reference, never an installation token or private key.
+- Diagnostic-run create/list/detail/cancel API, tenant-checked lifecycle event retrieval and tenant-checked evidence metadata retrieval. Projects UI can queue a run against a connected repository and full 40-character commit SHA, then inspect recorded lifecycle events and evidence metadata. Runs may be pinned to a project repository connection; the connection ID is included in the durable job payload. Run creation and durable queue insertion share one database transaction; cancellation updates the run, cancels queued/leased work and records an audit event.
 - PostgreSQL row-level security policies for tenant-owned records.
 - Typed run-event and diagnostic contracts.
 - Sixteen specialist role definitions; these are role definitions, not executing agents.
@@ -29,7 +29,7 @@
 
 ## Not implemented / not production-ready
 - User, tenant and membership provisioning lifecycle; invitation and role administration.
-- Live console authentication against a configured OIDC provider and API-backed project list/create are implemented as a first vertical slice; actual IdP configuration, tenant/user provisioning and end-to-end sign-in tests remain outstanding. Run/evidence/agent/workflow screens are not yet API-connected.
+- Live console authentication against a configured OIDC provider and API-backed project, repository and diagnostic workflow are implemented as a first vertical slice; actual IdP configuration, tenant/user provisioning, GitHub App setup and end-to-end sign-in/worker tests remain outstanding. Global run queue, evidence vault, agent/workflow screens are not yet API-connected.
 - GitHub/GitLab OAuth, repository installation, webhook signature verification and repository sync.
 - Horizontal worker pool orchestration, isolated sandbox execution, worker attestation and process/container-level resource enforcement. The current worker is a single-process D1 metadata adapter, not an untrusted-code sandbox.
 - Model gateway, model-provider integrations and actual autonomous agent execution.
