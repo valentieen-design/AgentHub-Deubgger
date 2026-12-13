@@ -461,7 +461,7 @@ async function executeRepositoryPatch(item: WorkItem): Promise<void> {
       `INSERT INTO evidence_objects
        (tenant_id,run_id,kind,object_uri,sha256,metadata,payload,payload_canonical,payload_digest_sha256)
        VALUES($1,$2,'repository_patch',$3,$4,$5::jsonb,$6::jsonb,$7,$8)`,
-      [item.tenant_id,item.run_id,`https://github.com/${repositoryId}/tree/${result.branchName}`,
+      [item.tenant_id,item.run_id,`https://github.com/${result.repositoryFullName}/tree/${result.branchName}`,
        evidenceDigest,JSON.stringify({eventId,executionId,branchName:result.branchName,commitSha:result.commitSha}),
        JSON.stringify(evidence),JSON.stringify(evidence),evidenceDigest]
     );
