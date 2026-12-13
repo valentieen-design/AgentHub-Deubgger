@@ -1,0 +1,10 @@
+{
+  "name": "@agenthub/contracts",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./events": "./src/events.ts",
+    "./diagnostics": "./src/diagnostics.ts"
+  }
+}
