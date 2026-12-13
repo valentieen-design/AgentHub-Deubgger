@@ -564,6 +564,19 @@ async function retry(item: WorkItem, error: unknown): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // Fence every retry-side mutation behind the current, unexpired lease.
+    // A stale worker must not alter dispatch state after another worker can reclaim the job.
+    const ownership = await client.query(
+      `SELECT id FROM work_items
+       WHERE id = $1 AND status = 'leased' AND lease_token = $2::uuid
+         AND lease_expires_at > now()
+       FOR UPDATE`,
+      [item.id, item.lease_token]
+    );
+    if (!ownership.rowCount) {
+      await client.query('COMMIT');
+      return;
+    }
     const code = error instanceof Error ? error.message.slice(0, 100) : 'WORKER_EXECUTION_ERROR';
     if (item.kind === 'sandbox_execute' && typeof item.payload.executionId === 'string') {
       const uncertain = code.includes('GRANT_CONSUMED');
