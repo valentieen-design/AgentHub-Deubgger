@@ -168,23 +168,6 @@ async function executeDiagnostic(item: WorkItem): Promise<void> {
     }
   }
 
-  let supervision: Awaited<ReturnType<typeof superviseDiagnosticEvidence>> | null = null;
-  let supervisionError: string | null = null;
-  if (modelGateway) {
-    try {
-      supervision = await superviseDiagnosticEvidence({
-        runId: item.run_id,
-        sourceRevision: revision,
-        evidence: evidenceItems.map(({ adapter, dimension, check, outcome, sha256, limitations }) => ({
-          adapter, dimension, check, outcome, sha256, limitations
-        })),
-        gateway: modelGateway
-      });
-    } catch (error) {
-      supervisionError = error instanceof Error ? error.message.slice(0, 100) : 'SUPERVISION_FAILED';
-    }
-  }
-
   const outcome = evidenceItems.some((evidence) => evidence.outcome === 'failed') ? 'failed' : 'succeeded';
   const client = await pool.connect();
   try {
