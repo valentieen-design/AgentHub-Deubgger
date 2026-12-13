@@ -87,7 +87,7 @@ CREATE OR REPLACE FUNCTION public.claim_fair_work_item(
   id uuid, tenant_id uuid, run_id uuid, kind text, payload jsonb,
   attempts integer, lease_token uuid
 )
-LANGUAGE plpgsql SET search_path = public, pg_temp AS $
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $claim$
 DECLARE
   v_tenant_id uuid;
   v_item work_items%ROWTYPE;
@@ -156,7 +156,7 @@ BEGIN
   RETURN QUERY SELECT v_item.id, v_item.tenant_id, v_item.run_id, v_item.kind,
                       v_item.payload, v_item.attempts, v_item.lease_token;
 END;
-$;
+$claim$;
 REVOKE ALL ON FUNCTION public.claim_fair_work_item(text,integer) FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION public.reserve_diagnostic_run_usage(p_tenant_id uuid,p_run_id uuid)
