@@ -2,6 +2,8 @@ import { hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
 import { inspectRevisionReference } from './diagnostic-handler.js';
+import { inspectGitHubRepository } from './github-app.js';
+import { createRepositoryInventory } from './repository-diagnostic.js';
 
 interface WorkItem {
   id: string;
@@ -96,11 +98,32 @@ async function claim(): Promise<WorkItem | null> {
 async function execute(item: WorkItem): Promise<void> {
   const revision = item.payload?.sourceRevision;
   if (typeof revision !== 'string') throw new Error('SOURCE_REVISION_MISSING');
-  const evidence = inspectRevisionReference({
-    runId: item.run_id,
-    sourceRevision: revision,
-    attempt: item.attempts
-  });
+  let evidence: ReturnType<typeof inspectRevisionReference> | ReturnType<typeof createRepositoryInventory>;
+  if (item.payload.repositoryConnectionId) {
+    const connection = await pool.query<{ external_repo_id: string; credential_reference: string }>(
+      `SELECT rc.external_repo_id, rc.credential_reference
+       FROM repository_connections rc
+       JOIN diagnostic_runs dr ON dr.tenant_id = rc.tenant_id AND dr.project_id = rc.project_id
+       WHERE rc.tenant_id = $1 AND rc.id = $2 AND dr.id = $3`,
+      [item.tenant_id, item.payload.repositoryConnectionId, item.run_id]
+    );
+    const linked = connection.rows[0];
+    if (!linked) throw new Error('REPOSITORY_CONNECTION_NOT_FOUND');
+    const installationId = /^github-app-installation:\/\/(\\d{1,20})$/.exec(linked.credential_reference)?.[1];
+    if (!installationId) throw new Error('INVALID_GITHUB_INSTALLATION_REFERENCE');
+    const snapshot = await inspectGitHubRepository({
+      repositoryId: linked.external_repo_id,
+      installationId,
+      pinnedRevision: revision
+    });
+    evidence = createRepositoryInventory(snapshot);
+  } else {
+    evidence = inspectRevisionReference({
+      runId: item.run_id,
+      sourceRevision: revision,
+      attempt: item.attempts
+    });
+  }
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
