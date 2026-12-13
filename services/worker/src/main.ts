@@ -7,7 +7,7 @@ interface WorkItem {
   id: string;
   tenant_id: string;
   run_id: string;
-  payload: { sourceRevision?: unknown };
+  payload: { sourceRevision?: unknown; repositoryConnectionId?: string };
   attempts: number;
   lease_token: string;
 }
