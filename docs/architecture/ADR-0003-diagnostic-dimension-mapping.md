@@ -35,6 +35,6 @@ Previously persisted evidence may contain legacy dimension labels from the pre-A
 
 - D1, D2, D3, D4, D6, D10, D11 and D12 are experimental partial coverage only.
 - Accessibility heuristics are cross-cutting and separate from the 12D registry.
-- D5–D9 remain unsupported until real adapters and conformance suites exist.
+- D5, D7–D9 remain unsupported until real adapters and conformance suites exist.
 - D9 requires hardware/emulator access and cannot be represented by source-pattern matching.
 - Registry entries must never imply implementation or certification.
