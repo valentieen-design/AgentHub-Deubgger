@@ -78,3 +78,10 @@ Do not expose planned capabilities as available product features until implement
 - Added unit tests for ordered delivery, cursor advancement and transient database errors.
 - CI run #434 passed at commit `e2953a14a6e6b5e45a7bf104ed89591e802eb911`: typecheck, unit tests and production build succeeded.
 - This is polling-backed SSE, not database push/CDC. Production proxy timeout, reconnect, concurrency and load behavior still require live acceptance testing.
+
+
+## Approval execution-boundary milestone (2026-12-13)
+- Added migration `0008_approval_grant_consumption.sql` with a narrowly scoped SECURITY DEFINER function that atomically consumes an approved governance record once, bound to tenant, action, resource, execution ID and execution digest. It rejects expired, unapproved, mismatched and previously consumed requests.
+- The worker database role receives EXECUTE on that function only; it does not receive direct SELECT/UPDATE access to `governance_approvals`.
+- Added a typed worker client and unit tests for grant-consumption outcomes. The primitive is not yet connected to a repository-write, patch or sandbox execution path because those mutation executors do not exist. No approved record should be treated as an executable capability until that path is wired and integration-tested.
+- CI run #448 passed at commit `70205f32a8dff305a6406c3e819f948ba7a26a71`, including typecheck, tests and production build.
