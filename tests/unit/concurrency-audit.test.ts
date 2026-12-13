@@ -31,6 +31,15 @@ test('D6 does not flag awaited async operations or Promise.all map patterns', ()
   assert.equal(result.findings.length,0);
 });
 
+test('D6 does not flag synchronous filesystem operations as unawaited promises', () => {
+  const result=inspectConcurrencyPatterns([{
+    path:'src/sync.ts',
+    sha:'c'.repeat(40),
+    content:"async function run() { readFileSync('input'); writeFileSync('output','x'); }"
+  }]);
+  assert.equal(result.findings.length,0);
+});
+
 test('D6 reports not applicable without source files', () => {
   assert.equal(inspectConcurrencyPatterns([]).outcome,'not_applicable');
 });
