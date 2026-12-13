@@ -6,6 +6,7 @@ import { useIdentity } from './identity-provider';
 const API = (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4000').replace(/\/$/, '');
 type Run = { id: string; project_id: string; project_name: string; source_revision: string; status: string; attempt: number; created_at: string };
 type AuditEvent = { id: string; actor_id: string; action: string; resource_type: string; resource_id: string; decision: string; details: Record<string, unknown>; created_at: string };
+type Evidence = { id: string; run_id: string; kind: string; sha256: string; metadata: Record<string, unknown>; created_at: string; project_id: string; project_name: string; source_revision: string; run_status: string };
 type Summary = { projects: number; runs: Array<{ status: string; count: number }>; queue: Array<{ status: string; count: number; oldest_created_at: string | null }> };
 
 async function get<T>(path: string, token: string): Promise<T> {
@@ -14,11 +15,12 @@ async function get<T>(path: string, token: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export function ControlPanel({ mode }: { mode: 'operations' | 'governance' }) {
+export function ControlPanel({ mode }: { mode: 'operations' | 'governance' | 'evidence' }) {
   const identity = useIdentity();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
   const [audit, setAudit] = useState<AuditEvent[]>([]);
+  const [evidence, setEvidence] = useState<Evidence[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
@@ -35,9 +37,12 @@ export function ControlPanel({ mode }: { mode: 'operations' | 'governance' }) {
           get<{ runs: Run[] }>('/v1/operations/runs?limit=50', token),
         ]);
         setSummary(s); setRuns(r.runs);
-      } else {
+      } else if (mode === 'governance') {
         const a = await get<{ events: AuditEvent[] }>('/v1/governance/audit?limit=100', token);
         setAudit(a.events);
+      } else {
+        const e = await get<{ evidence: Evidence[] }>('/v1/evidence?limit=100', token);
+        setEvidence(e.evidence);
       }
       setUpdatedAt(new Date().toISOString());
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load control-plane data.'); }
@@ -67,6 +72,9 @@ export function ControlPanel({ mode }: { mode: 'operations' | 'governance' }) {
         {!summary?.queue.length && <div className="project-empty-inline">No queue records.</div>}
       </div>
     </>}
+    {mode === 'evidence' && <div className="surface control-table"><div className="surface-heading"><div><div className="overline">TENANT EVIDENCE INDEX</div><h3>Diagnostic evidence</h3><p>Metadata and SHA-256 digests only. Evidence payload storage and download are not enabled.</p></div><span className="read-only-tag">{evidence.length} RECORDS</span></div>
+      {evidence.length === 0 ? <div className="project-empty-inline">No evidence objects are recorded for this tenant.</div> : evidence.map(item => <article className="audit-row" key={item.id}><div className="audit-marker">◈</div><div><b>{item.kind} · {item.project_name}</b><small>Run {item.run_id.slice(0, 8)} · {item.run_status.toUpperCase()} · {new Date(item.created_at).toLocaleString()}</small><small>{item.sha256}</small></div></article>)}
+    </div>}
     {mode === 'governance' && <div className="surface control-table"><div className="surface-heading"><div><div className="overline">IMMUTABLE-AWARE AUDIT VIEW</div><h3>Tenant audit events</h3><p>Read-only view of recorded platform actions. Retention and immutability depend on database and storage operations.</p></div><span className="read-only-tag">{audit.length} RECORDS</span></div>
       {audit.length === 0 ? <div className="project-empty-inline">No audit events are recorded for this tenant.</div> : audit.map(event => <article className="audit-row" key={event.id}><div className="audit-marker">◈</div><div><b>{event.action}</b><small>{event.resource_type} · {event.resource_id}</small><small>{new Date(event.created_at).toLocaleString()} · actor {event.actor_id.slice(0, 8)}</small></div><span className="run-state success">{event.decision.toUpperCase()}</span></article>)}
     </div>}
