@@ -14,3 +14,8 @@ coverage/
 secrets/
 artifacts/
 .tmp/
+*.tfvars
+*.tfplan
+*.plan
+*.tfstate.backup
+crash.log
