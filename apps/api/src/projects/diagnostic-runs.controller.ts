@@ -75,6 +75,34 @@ export class DiagnosticRunsController {
   }
 
 
+
+  @Get('queue')
+  async queueSummary(
+    @Req() request: AuthenticatedRequest,
+    @Param('projectId') projectId: string,
+  ) {
+    const principal = this.principal(request);
+    this.assertUuid(projectId, 'INVALID_PROJECT_ID');
+    return this.database.withTenant(principal, async (client) => {
+      const project = await client.query(
+        'SELECT id FROM projects WHERE tenant_id = $1 AND id = $2',
+        [principal.tenantId, projectId],
+      );
+      if (!project.rowCount) throw new NotFoundException('PROJECT_NOT_FOUND');
+      const summary = await client.query(
+        `SELECT status, COUNT(*)::int AS count,
+                MIN(created_at) AS oldest_created_at
+         FROM work_items
+         WHERE tenant_id = $1 AND run_id IN (
+           SELECT id FROM diagnostic_runs WHERE tenant_id = $1 AND project_id = $2
+         )
+         GROUP BY status ORDER BY status`,
+        [principal.tenantId, projectId],
+      );
+      return { queue: summary.rows };
+    });
+  }
+
   @Get(':runId')
   async getOne(
     @Req() request: AuthenticatedRequest,
