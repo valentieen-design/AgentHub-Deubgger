@@ -142,7 +142,8 @@ function verifyAttestation(signed: SignedAttestation, expected: SandboxExecution
     throw new SandboxExecutionError('SANDBOX_ATTESTATION_SIGNATURE_INVALID');
   }
   if (attestation.approvalId !== expected.approvalId || attestation.resourceId !== expected.resourceId
-    || attestation.executionDigest !== executionDigest || attestation.workerId !== expected.workerId
+    || attestation.executionDigest !== executionDigest
+    || typeof attestation.workerId !== 'string' || attestation.workerId.length < 1 || attestation.workerId.length > 128
     || attestation.executionId !== expected.executionId || attestation.tenantId !== expected.tenantId
     || attestation.sourceRevision !== expected.sourceRevision
     || attestation.sourceBundleSha256 !== expected.sourceBundleSha256
@@ -233,13 +234,13 @@ export async function executeApprovedSandbox(
   }
   if (!response.ok) throw new SandboxExecutionError('SANDBOX_DISPATCH_REJECTED_GRANT_CONSUMED');
   const declaredLength = Number(response.headers.get('content-length') ?? '0');
-  if (declaredLength > 16_384) throw new SandboxExecutionError('SANDBOX_ATTESTATION_TOO_LARGE');
+  if (declaredLength > 16_384) throw new SandboxExecutionError('SANDBOX_ATTESTATION_TOO_LARGE_GRANT_CONSUMED');
   let signed: SignedAttestation;
   try {
     const body = await response.text();
     if (Buffer.byteLength(body, 'utf8') > 16_384) throw new Error('response too large');
     signed = JSON.parse(body) as SignedAttestation;
-  } catch { throw new SandboxExecutionError('SANDBOX_ATTESTATION_UNREADABLE'); }
+  } catch { throw new SandboxExecutionError('SANDBOX_ATTESTATION_UNREADABLE_GRANT_CONSUMED'); }
   try {
     return verifyAttestation(signed, input, executionDigest, config.attestationKey);
   } catch (error) {
