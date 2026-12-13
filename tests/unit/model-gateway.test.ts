@@ -33,6 +33,7 @@ test('OpenAI-compatible provider sends bounded requests and returns normalized t
   assert.equal(result.usage?.totalTokens, 27);
   assert.equal(result.provider, 'openai-compatible');
   assert.equal(sent?.method, 'POST');
+  assert.equal(sent?.redirect, 'error');
   assert.equal((sent?.headers as Record<string, string>).Authorization, 'Bearer secret-value');
   assert.match(String(sent?.body), /"max_tokens":128/);
 });
