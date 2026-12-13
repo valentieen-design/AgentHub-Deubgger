@@ -85,3 +85,19 @@ export async function retryWorkItem(
   );
   return result.rows[0]?.status ?? 'lease_lost';
 }
+
+/** Extend only a currently valid lease. A stale worker cannot resurrect an expired claim. */
+export async function extendWorkItemLease(
+  client: PoolClient,
+  input: { id: string; leaseToken: string; leaseSeconds?: number },
+): Promise<boolean> {
+  const leaseSeconds = Math.max(10, Math.min(input.leaseSeconds ?? 60, 900));
+  const result = await client.query(
+    `UPDATE work_items SET lease_expires_at = now() + ($3::text || ' seconds')::interval,
+       updated_at = now()
+     WHERE id = $1 AND status = 'leased' AND lease_token = $2::uuid
+       AND lease_expires_at > now()`,
+    [input.id, input.leaseToken, leaseSeconds],
+  );
+  return result.rowCount === 1;
+}
