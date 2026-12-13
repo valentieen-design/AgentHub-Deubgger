@@ -1,4 +1,4 @@
-terraform_data "paid_resource_gate" {
+resource "terraform_data" "paid_resource_gate" {
   input = "Hetzner provisioning is disabled unless explicitly approved."
 
   lifecycle {
