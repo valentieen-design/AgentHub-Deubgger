@@ -4,7 +4,7 @@ CREATE TABLE work_items (
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   run_id uuid NOT NULL,
   kind text NOT NULL CHECK (kind IN ('diagnostic_run')),
-  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','leased','completed','dead_letter')),
+  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','leased','completed','dead_letter','cancelled')),
   payload jsonb NOT NULL DEFAULT '{}'::jsonb,
   attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   max_attempts integer NOT NULL DEFAULT 5 CHECK (max_attempts BETWEEN 1 AND 20),
