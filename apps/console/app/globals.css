@@ -114,3 +114,24 @@
 .approval-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .approval-actions button{font-size:9px;padding:7px 9px}
 @media(max-width:760px){.approval-form{grid-template-columns:1fr}.approval-form label:nth-child(3){grid-column:auto}.approval-actions{margin-left:auto}.approval-row{align-items:flex-start}}
+
+
+.agent-workspace{display:grid;gap:15px}
+.agent-runtime-banner{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:17px}
+.agent-runtime-banner h3{font:600 15px 'Space Grotesk';margin:6px 0}
+.agent-runtime-banner p{max-width:680px;color:var(--muted);font-size:10px;line-height:1.6;margin:0}
+.agent-catalog-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.agent-catalog-head h2{font:600 18px 'Space Grotesk';margin:6px 0}
+.agent-catalog-head p{font-size:10px;color:var(--muted);margin:0}
+.agent-catalog-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
+.agent-card{padding:14px;min-width:0}
+.agent-card-top{display:flex;align-items:center;justify-content:space-between}
+.agent-avatar{width:30px;height:30px;display:grid;place-items:center;border-radius:8px;background:#142b28;color:var(--mint);font-size:15px}
+.agent-card h3{font:600 12px 'Space Grotesk';margin:14px 0 6px}
+.agent-card p{min-height:38px;color:var(--muted);font-size:9px;line-height:1.6;margin:0 0 10px}
+.agent-card>small{font:8px 'DM Mono';color:var(--muted2);overflow-wrap:anywhere}
+.agent-card-foot{display:flex;justify-content:space-between;gap:8px;margin-top:12px;padding-top:9px;border-top:1px solid var(--line);font-size:8px;color:var(--muted)}
+.agent-card-foot b{font:8px 'DM Mono';color:var(--amber)}
+@media(max-width:1100px){.agent-catalog-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.agent-catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.agent-runtime-banner{align-items:flex-start;flex-direction:column}.agent-catalog-head{align-items:flex-start;flex-direction:column}}
+@media(max-width:420px){.agent-catalog-grid{grid-template-columns:1fr}}
