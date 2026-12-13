@@ -23,7 +23,7 @@ The Blueprint uses `sync: false` for secrets. Enter those values through Render'
 
 ## Migration and startup
 
-The API service has a pre-deploy migration command. Review the migration plan and take a database backup before the first production migration. Verify the migration ledger and checksums after deploy. Migration 0007 adds exact serialized evidence payloads and SHA-256 digests; ensure it runs before deploying the worker build that writes these columns. The worker must not start until its restricted role has been provisioned and tested.
+The API service has a pre-deploy migration command. Review the migration plan and take a database backup before the first production migration. Verify the migration ledger and checksums after deploy. Migration 0007 adds exact serialized evidence payloads and SHA-256 digests; migration 0008 adds single-use approval consumption. Apply both migrations before deploying the matching worker/API builds. Then run the worker-role bootstrap so it can execute the narrowly scoped approval-consumption function. The worker must not start until its restricted role has been provisioned and tested.
 
 ## Acceptance gates
 
@@ -45,7 +45,7 @@ Do not declare production ready until all gates are evidenced:
 - Render workspace has no payment information configured. Initial Blueprint planning returned `need_payment_info`; resources do not exist yet.
 - OIDC issuer/client details, GitHub App credentials, worker database role password and model-provider credentials must be configured by the owner in the relevant secret stores.
 - The current execution plane is not an isolated sandbox. It inventories repository metadata and parses bounded source files; it does not execute untrusted code.
-- Worker approval-grant consumption is not implemented. Governance approval records must not be treated as authorization to mutate repositories or deploy.
+- A single-use approval-consumption database function and worker client now exist, but no repository-write, patch or sandbox executor calls them yet. Governance approval records must not be treated as authorization to mutate repositories or deploy until execution-time enforcement is wired and integration-tested.
 - D9–D12, sandbox execution, approval-grant consumption, APEX modality runners, MAML integration, external evidence object storage, cryptographic evidence signing, streaming, live end-to-end tests, load tests and disaster-recovery acceptance remain open. D4–D8 are implemented as bounded static diagnostics and have passed the repository CI typecheck, unit-test and build workflow; they are not substitutes for dynamic security or accessibility testing.
 
 
