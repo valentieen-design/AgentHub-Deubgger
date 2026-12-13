@@ -49,7 +49,7 @@ type Attestation struct {
 }
 type Response struct { Attestation Attestation `json:"attestation"`; Signature string `json:"signature"` }
 type Record struct { Digest string `json:"digest"`; State string `json:"state"`; Response *Response `json:"response,omitempty"`; UpdatedAt string `json:"updatedAt"` }
-type Server struct { token, key, image, rootfs, state, runsc string; hosts map[string]bool; maxBundle int64; mu sync.Mutex; records map[string]Record }
+type Server struct { token, key, image, rootfs, state, runsc string; hosts map[string]bool; maxBundle int64; mu sync.Mutex; records map[string]Record; slots chan struct{} }
 
 var shaRE=regexp.MustCompile(`^[a-f0-9]{64}$`)
 var revRE=regexp.MustCompile(`^[a-fA-F0-9]{40,64}$`)
@@ -85,7 +85,7 @@ func safeHTTPClient(host string) *http.Client {
 	tr.DialContext=func(ctx context.Context,network,address string)(net.Conn,error){
 		h,p,e:=net.SplitHostPort(address); if e!=nil || !strings.EqualFold(h,host){return nil,errors.New("ARTIFACT_HOST_MISMATCH")}
 		ips,e:=net.DefaultResolver.LookupIPAddr(ctx,h); if e!=nil{return nil,e}
-		for _,ip:=range ips { if !publicIP(ip.IP){return nil,errors.New("ARTIFACT_HOST_RESOLVES_TO_NON_PUBLIC_ADDRESS")} }
+		for _,ip:=range ips { if !publicIP(ip.IP)||!ip.IP.IsGlobalUnicast(){return nil,errors.New("ARTIFACT_HOST_RESOLVES_TO_NON_PUBLIC_ADDRESS")} }
 		if len(ips)==0{return nil,errors.New("ARTIFACT_DNS_EMPTY")}
 		return dialer.DialContext(ctx,network,net.JoinHostPort(ips[0].IP.String(),p))
 	}
@@ -142,7 +142,7 @@ func (s *Server) run(ctx context.Context,r Request)(Response,error) {
 	job,err:=os.MkdirTemp(s.state,"job-"); if err!=nil{return Response{},err}; defer os.RemoveAll(job)
 	root:=filepath.Join(job,"rootfs"); if err=os.Mkdir(root,0700); err!=nil{return Response{},err}; if err=syscall.Mount("tmpfs",root,"tmpfs",syscall.MS_NODEV|syscall.MS_NOSUID,fmt.Sprintf("size=%dm,mode=0700",r.Limits.DiskMiB)); err!=nil{return Response{},errors.New("PRIVATE_JOB_TMPFS_REQUIRED")}; defer syscall.Unmount(root,syscall.MNT_DETACH); if err=copyTree(s.rootfs,root); err!=nil{return Response{},err}; if err=sealRootfs(root); err!=nil{return Response{},err}
 	bundle:=filepath.Join(job,"source.tgz"); if err=s.download(ctx,r.SourceBundleURL,r.SourceBundleSHA256,bundle); err!=nil{return Response{},err}
-	workspace:=filepath.Join(root,"workspace"); if err=os.MkdirAll(workspace,0700); err!=nil{return Response{},err}; if err=extractTarGz(bundle,workspace,int64(r.Limits.DiskMiB)*1024*1024); err!=nil{return Response{},err}; if err=filepath.Walk(workspace,func(p string,info os.FileInfo,e error)error{if e!=nil{return e}; mode:=os.FileMode(info.Mode().Perm()&0777);if info.IsDir(){mode=0700};if e=os.Chmod(p,mode);e!=nil{return e};return os.Chown(p,65532,65532)});err!=nil{return Response{},err}
+	workspace:=filepath.Join(root,"workspace"); if err=os.RemoveAll(workspace); err!=nil{return Response{},err}; if err=os.Mkdir(workspace,0700); err!=nil{return Response{},err}; if err=extractTarGz(bundle,workspace,int64(r.Limits.DiskMiB)*1024*1024); err!=nil{return Response{},err}; if err=filepath.Walk(workspace,func(p string,info os.FileInfo,e error)error{if e!=nil{return e}; mode:=os.FileMode(info.Mode().Perm()&0777);if info.IsDir(){mode=0700};if e=os.Chmod(p,mode);e!=nil{return e};return os.Chown(p,65532,65532)});err!=nil{return Response{},err}
 	entry:=map[string]string{"test":"/opt/agenthub/entrypoints/test","build":"/opt/agenthub/entrypoints/build","lint":"/opt/agenthub/entrypoints/lint"}[r.Operation]
 	if st,e:=os.Stat(filepath.Join(root,strings.TrimPrefix(entry,"/"))); e!=nil||!st.Mode().IsRegular()||st.Mode()&0111==0{return Response{},errors.New("TRUSTED_ENTRYPOINT_MISSING")}
 	marker:=filepath.Join(root,".agenthub-image-digest"); if e:=os.WriteFile(marker,[]byte(s.image),0400); e!=nil{return Response{},e}; if e:=os.Chown(marker,65532,65532);e!=nil{return Response{},e}
@@ -173,6 +173,7 @@ func (s *Server) handler(w http.ResponseWriter,r *http.Request) {
 	r.Body=http.MaxBytesReader(w,r.Body,64*1024); defer r.Body.Close(); var req Request; dec:=json.NewDecoder(r.Body); dec.DisallowUnknownFields(); if e:=dec.Decode(&req); e!=nil{http.Error(w,"invalid request",400);return}
 	if e:=s.validate(req); e!=nil{http.Error(w,e.Error(),400);return}
 	if r.Header.Get("Idempotency-Key")!=req.ExecutionID{http.Error(w,"idempotency key mismatch",400);return}
+	select { case s.slots<-struct{}{}: defer func(){<-s.slots}(); default: http.Error(w,"runner capacity reached",429); return }
 	var raw any; b,_:=json.Marshal(req); _=json.Unmarshal(b,&raw); _ = raw; dg:=requestDigest(req); if req.ExecutionDigest==""||req.ExecutionDigest!=dg{http.Error(w,"execution digest mismatch",409);return}
 	s.mu.Lock(); if old,ok:=s.records[req.ExecutionID]; ok { s.mu.Unlock(); if old.Digest!=dg{http.Error(w,"idempotency conflict",409);return}; if old.State=="completed"&&old.Response!=nil{w.Header().Set("Content-Type","application/json"); _=json.NewEncoder(w).Encode(old.Response);return}; http.Error(w,"execution outcome unknown; reconciliation required",409);return }
 	rec:=Record{Digest:dg,State:"running",UpdatedAt:time.Now().UTC().Format(time.RFC3339Nano)}; if e:=s.persist(req.ExecutionID,rec); e!=nil{s.mu.Unlock();http.Error(w,"state persistence failed",500);return}; s.records[req.ExecutionID]=rec; s.mu.Unlock()
@@ -184,7 +185,7 @@ func (s *Server) handler(w http.ResponseWriter,r *http.Request) {
 }
 func main() {
 	get:=func(k,d string)string{if v:=os.Getenv(k);v!=""{return v};return d}
-	s:=&Server{token:get("RUNNER_BEARER_TOKEN",""),key:get("RUNNER_ATTESTATION_KEY",""),image:get("RUNNER_IMAGE_DIGEST",""),rootfs:get("RUNNER_ROOTFS",""),state:get("RUNNER_STATE_DIR","/var/lib/agenthub-runner"),runsc:get("RUNSC_PATH","/usr/bin/runsc"),hosts:map[string]bool{},maxBundle:64*1024*1024,records:map[string]Record{}}
+	s:=&Server{token:get("RUNNER_BEARER_TOKEN",""),key:get("RUNNER_ATTESTATION_KEY",""),image:get("RUNNER_IMAGE_DIGEST",""),rootfs:get("RUNNER_ROOTFS",""),state:get("RUNNER_STATE_DIR","/var/lib/agenthub-runner"),runsc:get("RUNSC_PATH","/usr/bin/runsc"),hosts:map[string]bool{},maxBundle:64*1024*1024,records:map[string]Record{},slots:make(chan struct{},1)}
 	if n,e:=strconv.ParseInt(os.Getenv("RUNNER_MAX_BUNDLE_BYTES"),10,64);e==nil&&n>0&&n<=256*1024*1024{s.maxBundle=n}
 	for _,h:=range strings.Split(os.Getenv("RUNNER_ARTIFACT_HOSTS"),","){h=strings.ToLower(strings.TrimSpace(h));if h!=""{s.hosts[h]=true}}
 	if len(s.token)<32||len(s.key)<32||s.token==s.key||!shaRE.MatchString(strings.TrimPrefix(s.image,"sha256:"))||!strings.HasPrefix(s.image,"sha256:")||s.rootfs==""||len(s.hosts)==0{panic("RUNNER_REQUIRED_CONFIGURATION_INVALID")}
@@ -195,7 +196,7 @@ func main() {
 	if e:=os.MkdirAll(s.state,0700);e!=nil{panic(e)}; _=os.Chmod(s.state,0700)
 	entries,_:=os.ReadDir(s.state);for _,entry:=range entries{if !strings.HasSuffix(entry.Name(),".json"){continue};data,e:=os.ReadFile(filepath.Join(s.state,entry.Name()));if e!=nil{panic(e)};var rec Record;if e=json.Unmarshal(data,&rec);e!=nil{panic("RUNNER_STATE_CORRUPT")};if rec.State=="running"{rec.State="unknown";rec.UpdatedAt=time.Now().UTC().Format(time.RFC3339Nano);id:=strings.TrimSuffix(entry.Name(),".json");if e=s.persist(id,rec);e!=nil{panic(e)}};s.records[strings.TrimSuffix(entry.Name(),".json")]=rec}
 	mux:=http.NewServeMux();mux.HandleFunc("/v1/executions",s.handler)
-	addr:=get("RUNNER_LISTEN_ADDR","127.0.0.1:8443")
+	addr:=get("RUNNER_LISTEN_ADDR","127.0.0.1:8443"); bindHost,_,bindErr:=net.SplitHostPort(addr); if bindErr!=nil{panic("RUNNER_LISTEN_ADDR_INVALID")}; bindIP:=net.ParseIP(bindHost); if bindHost!="localhost"&&(bindIP==nil||!bindIP.IsLoopback()){panic("RUNNER_MUST_BIND_LOOPBACK_BEHIND_PRIVATE_TLS_PROXY")}
 	server:=&http.Server{Addr:addr,Handler:mux,ReadHeaderTimeout:5*time.Second,ReadTimeout:15*time.Second,WriteTimeout:950*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16*1024}
 	if e:=server.ListenAndServe();e!=nil&&e!=http.ErrServerClosed{panic(e)}
 }
