@@ -50,6 +50,12 @@ pnpm --filter @agenthub/worker dev
 - Lifecycle events are tenant-scoped in `diagnostic_run_events`; the API exposes them only after checking project/run membership.
 - Small diagnostic and specialist-analysis evidence payloads are stored in PostgreSQL and are retrievable through tenant/project/run/evidence-scoped API reads. Large evidence requires an object-store adapter before production use.
 
+## Approved repository patch proposals
+
+The API exposes `POST /v1/projects/:projectId/runs/:runId/repository-patches` and `GET /v1/projects/:projectId/runs/:runId/repository-patches`. Creation requires an authenticated owner/admin/engineer, a successful diagnostic run pinned to a full commit SHA, a GitHub App repository connection, and an unexpired `repository_write` approval bound to the exact run, repository, base commit and canonical patch digest. The payload is restricted to bounded text-file replacements; path traversal, `.git`, environment/secret paths, dependencies, duplicate paths and oversized content are rejected.
+
+The worker revalidates the immutable payload and repository/base binding, consumes the approval immediately before GitHub mutation, exchanges its App JWT for a short-lived installation token with `contents:write` scoped to that installation, and creates an `agenthub/<executionId>` proposal branch and commit through the GitHub Git API. Retries use the same execution UUID and patch digest; an existing branch is accepted only when its commit message carries the same execution/digest and its parent is the pinned base commit. The worker never merges, force-pushes, deploys, runs hooks or executes repository code. Resulting commit metadata is stored as tenant-scoped evidence and transition events.
+
 ## Approved remote sandbox execution
 
 The API exposes `POST /projects/:projectId/runs/:runId/sandbox-execution`. It requires an authenticated owner/admin/engineer, a successful diagnostic run, and an unexpired approved `sandbox_execute` approval whose resource is exactly `run:<runId>:bundle:<sha256>:operation:<operation>`. It enqueues one `sandbox_execute` item per run. Migration 0009 extends the durable queue and constrains the required payload fields.
