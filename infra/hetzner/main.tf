@@ -65,6 +65,7 @@ resource "hcloud_firewall" "runner" {
     port            = "443"
     destination_ips = ["0.0.0.0/0", "::/0"]
   }
+
   depends_on = [terraform_data.paid_resource_gate]
 }
 
