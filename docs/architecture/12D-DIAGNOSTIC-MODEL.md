@@ -32,6 +32,7 @@ The canonical dimension mapping follows the AgentHub Omega TITAN Enterprise Arch
 - **D4:** intra-file request-input-to-sensitive-sink taint heuristics (experimental; no full CFG, call graph or interprocedural analysis).
 - **D6:** static async-ordering and unobserved-promise heuristics (experimental; no race detector, lock graph or distributed trace).
 - **D7:** same-file timer, listener, worker, socket and stream cleanup heuristics (experimental; no heap profiling or runtime resource telemetry).
+- **D8:** bounded ELF, PE, Mach-O and WebAssembly header metadata inspection (experimental; no disassembly, symbolication or ABI compatibility analysis).
 - **D10:** static cryptographic algorithm/API misuse patterns (experimental; no vectors, fuzzing or certification).
 - **D11:** static wall-clock, timezone and date-parsing patterns (experimental; no live clock telemetry).
 - **D12:** static package-manifest, lockfile, secret-pattern, pipeline/container, infrastructure-as-code and runtime-security checks (experimental).
