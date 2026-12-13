@@ -5,6 +5,8 @@ ALTER TABLE work_items
   ADD CONSTRAINT work_items_kind_check
     CHECK (kind IN ('diagnostic_run','sandbox_execute','repository_patch'));
 
+ALTER TABLE repository_connections ADD CONSTRAINT repository_connections_tenant_id_unique UNIQUE (tenant_id,id);
+
 CREATE TABLE repository_patch_executions (
   execution_id uuid PRIMARY KEY,
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
