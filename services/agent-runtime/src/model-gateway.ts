@@ -147,10 +147,11 @@ export function createConfiguredModelGateway(env: Record<string, string | undefi
   const apiKey = env.AGENTHUB_MODEL_API_KEY;
   const model = env.AGENTHUB_MODEL_NAME;
   if (!baseUrl || !apiKey || !model) return null;
+  const timeoutMs = env.AGENTHUB_MODEL_TIMEOUT_MS ? Number(env.AGENTHUB_MODEL_TIMEOUT_MS) : undefined;
   return new ModelGateway(new OpenAICompatibleProvider({
     baseUrl,
     apiKey,
     model,
-    timeoutMs: env.AGENTHUB_MODEL_TIMEOUT_MS ? Number(env.AGENTHUB_MODEL_TIMEOUT_MS) : undefined,
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
   }));
 }
