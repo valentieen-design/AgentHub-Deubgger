@@ -26,7 +26,7 @@
 - Console Operations panel for live tenant metrics, recent diagnostic runs and durable queue counts.
 - Console Governance panel for read-only tenant audit event review. It does not claim immutable storage or provide approval workflows.
 - Repair acceptance gate requiring reproduction, tests, security checks, independent verifier, patch hash and pinned source revision.
-- Tenant/autonomy policy evaluator with deny-by-default boundaries.
+- Tenant/autonomy policy evaluator with deny-by-default boundaries. The evaluator now applies explicit A0–A4 action ceilings and validates repository-write approval grants against tenant, distinct approver, action, resource and expiry. This is a tested policy primitive; a persisted approval lifecycle and enforcement wiring into every API/worker mutation path are still outstanding.
 - APEX modality registry and test-definition contracts; modality runners are not implemented.
 - Enterprise target topology documented as 15 independently deployable machine services, with 15 candidate technology additions and explicit trust boundaries, contracts, data ownership and release gates. These are target architecture decisions, not deployed services.
 - CI workflow for typecheck, tests and build.
