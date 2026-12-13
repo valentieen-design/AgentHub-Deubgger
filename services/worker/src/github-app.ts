@@ -71,7 +71,7 @@ export async function inspectGitHubRepository(input: {
   const installation = await github<{ token: string }>(
     `/app/installations/${input.installationId}/access_tokens`,
     jwt,
-    'POST', { permissions: { contents: 'write' } }
+    'POST', { permissions: { contents: 'read' } }
   );
   const token = installation.token;
   const repo = await github<{ id: number; full_name: string; default_branch: string }>(
@@ -227,7 +227,15 @@ export async function applyApprovedRepositoryPatch(input: ApprovedRepositoryPatc
     const existing = await github<{ object: { sha: string } }>(
       `/repos/${owner}/${name}/git/ref/heads/${branchName}`, token
     );
-    if (existing.object.sha !== commit.sha) throw new Error('PATCH_BRANCH_ALREADY_EXISTS_WITH_DIFFERENT_COMMIT');
+    const existingCommit = await github<{ message: string; parents: Array<{ sha: string }> }>(
+      `/repos/${owner}/${name}/git/commits/${existing.object.sha}`, token
+    );
+    if (!existingCommit.message.includes(`AgentHub-Execution: ${input.executionId}`)
+      || !existingCommit.message.includes(`Patch-Digest: ${input.patchDigest}`)
+      || existingCommit.parents[0]?.sha !== base.sha) {
+      throw new Error('PATCH_BRANCH_ALREADY_EXISTS_WITH_DIFFERENT_COMMIT');
+    }
+    return { branchName, commitSha: existing.object.sha, changedFiles: input.files.length };
   }
   return { branchName, commitSha: commit.sha, changedFiles: input.files.length };
 }
