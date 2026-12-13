@@ -101,3 +101,16 @@ export async function extendWorkItemLease(
   );
   return result.rowCount === 1;
 }
+
+export async function cancelQueuedWorkForRun(
+  client: PoolClient,
+  input: { tenantId: string; runId: string },
+): Promise<number> {
+  const result = await client.query(
+    `UPDATE work_items SET status = 'cancelled', lease_owner = NULL,
+       lease_token = NULL, lease_expires_at = NULL, updated_at = now()
+     WHERE tenant_id = $1 AND run_id = $2 AND status IN ('queued','leased')`,
+    [input.tenantId, input.runId],
+  );
+  return result.rowCount ?? 0;
+}
