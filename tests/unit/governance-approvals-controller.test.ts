@@ -56,3 +56,10 @@ test('stale, expired or already decided approvals cannot be decided again', asyn
   const { controller } = harness('owner', 0);
   await assert.rejects(controller.decide(request, approvalId, { decision: 'rejected' }), (e: unknown) => e instanceof ConflictException);
 });
+
+test('approval inbox labels stale pending requests as expired using database time', async () => {
+  const { controller, queries } = harness('viewer');
+  await controller.list(request);
+  assert.match(queries[0]?.sql ?? '', /a\.expires_at <= now\(\) THEN 'expired'/);
+  assert.deepEqual(queries[0]?.values, [tenantId]);
+});
