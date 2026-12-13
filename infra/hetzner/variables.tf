@@ -1,5 +1,5 @@
 variable "location" {
-  description = "Hetzner Cloud location. fsn1 is the proposed European location."
+  description = "Hetzner Cloud location. nbg1 is the proposed initial European location."
   type        = string
   default     = "nbg1"
 
